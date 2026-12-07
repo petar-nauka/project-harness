@@ -1,0 +1,21 @@
+# Keys and environment files (rule F1)
+.env
+*.env
+.env.*
+!.env.example
+
+# Internal: the keep-out list, raw source documents and the inbox (rules F2, F3)
+checks/keep-out.txt
+knowledge/sources/*
+!knowledge/sources/README.md
+inbox/*
+!inbox/README.md
+
+# Caches and editor files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+Thumbs.db
+~$*
+.~lock.*

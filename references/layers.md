@@ -1,0 +1,68 @@
+# Layers: what loads when, and where the layers collide
+
+A project's files are not the only instructions an agent receives. Global files, plugins, hooks, installed skills and a tool's own memory arrive too, and they were written at other times for other purposes. Most confusing behaviour in a well-built harness comes from a collision between layers, not from the harness.
+
+The statements about Claude Code were checked against its documentation on 7 December 2026 ([memory](https://code.claude.com/docs/en/memory), [skills](https://code.claude.com/docs/en/skills), [hooks](https://code.claude.com/docs/en/hooks)). Tools change; check again before relying on a detail. Statements about other tools are marked "test it".
+
+## The layers, from widest to narrowest
+
+| Layer | Example | Who sees it | Loaded |
+|---|---|---|---|
+| Global instructions of a tool | `~/.claude/CLAUDE.md` | that tool, in every project | every session |
+| Plugins and their hooks | a plugin that injects text at session start | that tool, where the plugin is enabled | every session |
+| Skills list | personal, project, plugin and account skills | that tool | names and descriptions every session; the body when used |
+| Project entry | `AGENTS.md`, through a pointer if needed | every agent | every session |
+| Folder contract | `<folder>/README.md`; a `CLAUDE.md` or `AGENTS.md` in a subfolder | README: whoever opens it. The subfolder file: Claude Code, when it reads a file there | on demand |
+| Task contract | `work/<task>/task.md` | whoever picks up the task | on demand |
+| Tool memory | Claude Code's auto memory for the repository | that tool only | an index every session |
+
+Rule D5 follows from the last row: what only one tool remembers does not exist for the next agent.
+
+## Claude Code: the facts that matter here
+
+**Entry files.**
+- It reads `CLAUDE.md` at session start. Since version 2.1.277 it also reads `AGENTS.md` directly, but only when there is no `CLAUDE.md` in the working folder or above it.
+- With both files present and no import, it reads `CLAUDE.md` and skips `AGENTS.md`. This is the failure `check.py` reports for a pointer without an import.
+- A `CLAUDE.md` that contains the line `@AGENTS.md` loads both, and never loads `AGENTS.md` twice. The pointer is still worth keeping: it works in older versions and in sessions that cannot read `AGENTS.md` directly, and it is the place for Claude-only notes.
+- An import path is relative to the file that contains it. Imports nest at most four levels deep. A path with spaces needs a backslash before each space, and an import inside backticks or a code block is not followed.
+- The documentation suggests keeping each `CLAUDE.md` under 200 lines. The budget in this standard is stricter and also counts kilobytes.
+
+**Skills.**
+- Skills load from the personal folder (`~/.claude/skills/`), the project folder (`.claude/skills/`), plugins, and the account. A plain `skills/` folder in a project root is not one of these places.
+- When a personal and a project skill share a name, the personal one wins. Plugin skills are namespaced and do not collide.
+- A setting, `skillOverrides`, can turn a named skill off for one project.
+
+So a harness that keeps its skills in `skills/`, as the one true copy for every agent, needs two things for Claude Code: the line in `AGENTS.md` that says "use the copies in `skills/`", and, for skills Claude should offer by itself, a small pointer skill in `.claude/skills/<distinct-name>/SKILL.md` whose body says "read and follow `skills/<name>/SKILL.md` in the project root". The distinct name matters because a personal skill of the same name would win.
+
+**Hooks.**
+- The output of a `SessionStart` hook is added to the context when the hook exits with code 0. That makes it the right place for the harness check: every session starts knowing which links are broken and which tasks wait.
+- `SessionEnd` is the wrong place: those hooks share a budget of 1.5 seconds, and the documentation lists no output of theirs that reaches the model.
+- A `Stop` hook can send the agent back to finish something, for example to record its work. Guard it against loops: at most once for the same set of files.
+- A `PreToolUse` hook can allow, deny or ask. A guard that denies with a reason lets the agent pick the safe way by itself. A guard that asks opens a prompt and holds the session until a person answers: if the owner is away for hours, prefer a deny that passes only when the owner's last message contains the agreed word.
+- A hook that fails must never stop the work: on an error inside the hook, stay silent and exit 0.
+
+Hooks exist for one tool. Every rule a hook enforces is also written in a file that every agent reads.
+
+## Other tools
+
+- Codex and many other tools read `AGENTS.md` directly. Test it.
+- Gemini CLI looks for `GEMINI.md` by default. A `GEMINI.md` with one import line makes the entry explicit. Test it.
+
+The test is one question in a new session of that tool: "Which hard rules apply in this folder, and which file told you?"
+
+## Collisions seen in practice
+
+| Collision | What happens | Fix |
+|---|---|---|
+| The global file says every project must have certain files (a configuration block, a progress file) | The agent starts an onboarding the project does not want, or creates a second home for status | One sentence in the global file: if the project imports an `AGENTS.md`, that file is the configuration; create nothing else |
+| The global file says "back up everything"; the project says `.env` is never uploaded | The wider rule wins by accident | An exception in the global file: secrets are never uploaded, anywhere |
+| A style block is kept in the global file, in a hook that sends it with every message, and copied into each project | Three copies drift | One home: what the hook sends. The others become a pointer or go |
+| A plugin tells the agent at session start to invoke a skill before any reply | It overrides the owner's rule to ask first, and loads process skills meant for code into a writing project | Turn the plugin off for this project in the project's local settings |
+| The same skill exists in the personal folder, in the account and in the project, all different | The tool runs a version the harness did not mean | One true copy; distinct names for project-only skills; the line in `AGENTS.md` |
+| Procedures used once a month sit in the global file | Every session of every project pays for them | Move each to a skill; leave one line that names the trigger |
+| Notes live only in one tool's memory | Other agents never see them | Move the content into the harness; leave a one-line pointer in the memory |
+| A hook names files the project has since renamed | The reminder fires for nothing, or never | `check.py --referrers` before a move; hooks are consumers too |
+
+## A yearly look at the global files
+
+Read each tool's global instruction file with one question per paragraph: does this belong to every project, or did one project teach it to me? Move the second kind into that project. What remains should be short: who the owner is, how to talk to them, and what is never done anywhere.

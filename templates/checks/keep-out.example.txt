@@ -1,0 +1,17 @@
+# Keep-out list: phrases that must never leave this project.
+# Copy this file to keep-out.txt and fill it in. keep-out.txt is internal and is listed in .gitignore.
+#
+# One phrase per line. Lines starting with # are comments.
+# Letter case is ignored. Only whole words match.
+# A word ending in * matches every word that starts with it: Petrov* matches Petrov, Petrova, Petrovi.
+#
+# What belongs here:
+#   - names of people who appear only in internal records (meetings, reviews)
+#   - opinions and nicknames used internally about partners
+#   - embargoed items: a result, a date or a name that is not public yet
+#   - internal working names of projects and documents
+#
+# Examples (delete them):
+# Example Person
+# Project Nightjar
+# the difficult partner

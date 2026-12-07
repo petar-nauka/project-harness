@@ -1,0 +1,11 @@
+# Demo keep-out list for the invented Tidewater Lab project.
+# One phrase per line. A word ending in * matches every word that starts with it.
+
+# A reviewer who appears only in internal records
+Castellan*
+
+# The second site: embargoed until its permit is issued (decision of 2026-11-18)
+Heron Point
+
+# Internal shorthand
+the council's line

@@ -1,0 +1,27 @@
+# Checks
+
+What checks the work after it is done. A rule that matters is checked by code, not by memory. The scripts are read-only: they report and never change a file.
+
+| Check | Command, from the project root | When | Passes when |
+|---|---|---|---|
+| The harness | `python checks/check.py` | start and end of every session | no line marked FAIL |
+<!-- L3 -->
+| Keep-out | `python checks/keep_out.py <file or folder>` | before any text or email leaves | exit code 0. Exit code 2 means nothing was checked: that is not a pass |
+| The rubric | `rubric.md`, applied by a reviewer who did not write the text | before a text goes to its human reviewer | every criterion has a mark and a reason |
+| The walk test | `walk-test.md`, with an agent that has never seen this folder | after a larger change to the structure | the answers match the files |
+<!-- /L3 -->
+| {tests, evaluation set} | `{command}` | {before every change to ...} | {threshold: a number} |
+
+## What "done" means here
+
+{One table: each check, its command and its threshold. "The tests pass" and "it is live and verified" are different states; say which one a report means.}
+
+## Rules here
+
+- No self-certification: a script or a person gives the verdict, never the agent that did the work.
+- A check with nothing to check reports that, with its own exit code. It is never shown as a pass.
+- A new kind of mistake becomes a test case or a check, not a one-off patch for that one case.
+- A check that has never failed in three months is either scripted to run by itself or dropped.
+<!-- L3 -->
+- `keep-out.txt` is internal. It is listed in `.gitignore` and never copied into a pack or quoted. `keep-out.example.txt` shows the format.
+<!-- /L3 -->

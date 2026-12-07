@@ -1,0 +1,82 @@
+# Field notes: what went wrong, and the rule that came of it
+
+Each rule in the standard is there because something happened. These notes come from a few months of daily work in four projects of different kinds: an email outreach project built on documents and presentations, a search engine for an online shop, an editorial harness for an association and its EU-funded projects, and one for a popular-science outlet. The agents were Claude Code, Codex and Gemini CLI. The projects are not named and the details are reduced to what a reader needs.
+
+## Size
+
+**1. An entry file of 179 lines weighed 75 KB.** The lines were paragraphs. A budget counted in lines would have passed it. Every session paid for all of it. *Rule A2: lines and kilobytes, whichever comes first.*
+
+**2. Four rules about how a letter should open, each cancelling the one before, all in the entry file.** The agent had to read the chain to find the rule in force, and sometimes stopped one link early. *Rule B6: edit the rule where it lives; the history goes to the decisions file.*
+
+**3. The next-steps file reached 95 KB and the progress file 87 KB.** Both were read at the start of every session. Most of the next steps were done. *Rule B3: open items only; older months to the archive, word for word, after their open items are carried over.*
+
+**4. A catalogue that still held the books.** After a first tidy-up the entry file pointed to shelves of decisions by topic, and was still 38 KB, because the reporting format, the traps and the commands had stayed. *Rule A2 again, and the table "Where does this sentence go?"*
+
+## One home
+
+**5. A status column in the folder map drifted in two days.** The map said a tool was at version 3.0; the tool said 3.1.0. *Rule B2: no status in the entry file or in a map.*
+
+**6. Two copies of a project folder, each edited by a different session.** *Rule B5, and the sentence at the top of the entry file that names the only working folder.*
+
+**7. Numbers copied from one project into another, with a note that the original wins.** The note was right and nobody read it. *Rule B1: one home; the other place points.*
+
+**8. Five skills existed in three places under the same name, and no two copies were identical.** The tool ran its personal copy; the harness had meant its own. *Rule B5 for skills; see [layers](layers.md).*
+
+**9. Three plan files in one root.** Two were versions of the same plan. *Rule B2: say which one wins, archive the rest.*
+
+## Evidence
+
+**10. A fact audit scored 93 per cent, and an expert reviewer still returned the text with 22 comments.** The audit checked that every claim had a source. Nothing checked whether the text suited its readers or showed the whole purpose of the organisation it described. *Sensors for more than one thing: the rubric, and reviewers with different roles.*
+
+**11. The audit made one claim worse.** It narrowed a sentence to match its cited source. The reviewer challenged exactly that wording, because another body had published the opposite a year earlier. The claim had been checked against its source, not against the field. *Rubric criterion 2: for every absolute claim, a search for a counter-example.*
+
+**12. Conditions fell off.** "Only under the conditions of article..." became a plain statement on its way through two summaries. *Rule C2: the condition stays in the same entry, with the safe wording.*
+
+**13. Something said in a meeting was written up as a result.** *Rule C1: "reported" is a status of its own, and it is not "delivered".*
+
+**14. A converter silently dropped the tables from four documents.** *The sources rule: a converted file is accepted only after a completeness check.*
+
+**15. The date in a file name and the date in the text disagreed, three times.** A wrong date would have put a decision in the wrong month. *"DATE TO CONFIRM" at the top, with the evidence.*
+
+## Checks
+
+**16. The end-of-session check ran when the agent remembered it.** *Rule E4: a hook runs it. At session start, not at session end, where the output never reaches the model.*
+
+**17. A check that had nothing to check looked like a pass.** The keep-out list was empty, so no phrase was found. *Rule E5: exit code 2, "nothing was checked".*
+
+**18. "Ready".** Agents wrote it under their own work. *Rules E1 and E2: the first line of the verdict is `pass`, `fail: <why>` or `waiting: <who>`, and `pass` belongs to the script or the person who made the check.*
+
+**19. One wrong search result was fixed with a rule for that one word.** Ten such rules later nobody could predict the behaviour. *Rule E7: a new mistake becomes a test case; the fix is general or it is not made.*
+
+**20. "A lot of text, and I understand nothing."** The owner's reaction to a correct, complete report. *Rule E6: one sentence, done yes or no, what is left and who does it.*
+
+**21. A permission prompt held a session for hours.** The guard asked a yes-or-no question while the owner was away. *A guard that denies with a reason, and passes when the owner's last message contains the agreed word.*
+
+## Safety
+
+**22. Renaming a file to `README.md` overwrote `readme.md`.** The system ignored letter case and gave no warning. *Rule F5, step 3.*
+
+**23. The shell ate backslashes.** Code passed through a here-document arrived with control characters where the escapes had been. A second trap: an in-place edit removed the carriage returns from a file that needed them. Both were measured, dated and turned into a guard. *Rule F6.*
+
+**24. A case-insensitive search did not fold Cyrillic.** A session waited 25 minutes for a line that had already been written in capitals. *Rule F6: record it once.*
+
+**25. A global rule said "back up everything"; the project said the keys are never uploaded.** *Rule F1 states it at both levels; see [layers](layers.md).*
+
+**26. Opinions about partners sat in meeting minutes, two folders away from texts for the public.** The rule against quoting them depended on the agent's attention. *Rules F2 and F3: named zones, and a list checked by code.*
+
+## Memory
+
+**27. Three instructions from the owner lived only in one tool's memory.** The other two agents never saw them. *Rule D5.*
+
+**28. Lessons written by the model after a review, unread by any person, would have become rules.** *Rule D3: proposed in the reply, entered after approval.*
+
+**29. A lesson for one project was applied to another.** Rules about one organisation's mission shaped a text about a different one. *Rule D3: scope tags.*
+
+**30. A second model read the same rules and behaved differently.** *Rule G2: the walk test, and the same two or three test tasks for every model.*
+
+## What did not need a rule
+
+- **Numbered stage folders.** The work was organised by mode, not as one pipeline. Renaming folders would have broken the paths that skills and other agents held, for little gain.
+- **A 60-line entry file.** The hard rules must be read on every task. They stayed, and the exception was written down.
+- **More agents.** One agent that reads the right files at the right moment did the work. Orchestration was routing: Step 0 and the routers.
+- **More explanation.** When an agent went wrong, a longer paragraph rarely fixed it. Moving a file, splitting one, or adding a pointer did.

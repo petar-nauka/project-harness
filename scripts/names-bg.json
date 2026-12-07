@@ -1,0 +1,21 @@
+{
+  "_comment": "Bulgarian names in Latin letters, for init.py --names. See references/naming.md.",
+  "knowledge": "znaniya",
+  "sources": "iztochnici",
+  "guides": "pisane",
+  "checks": "proverki",
+  "memory": "pamet",
+  "reviews": "recenzii",
+  "work": "rabota",
+  "inbox": "vhod",
+  "_archive": "_arhiv",
+  "_templates": "_shabloni",
+  "decisions.md": "resheniya.md",
+  "lessons.md": "uroci.md",
+  "task.md": "zadacha.md",
+  "verdict.md": "proverka.md",
+  "channels.md": "kanali.md",
+  "rubric.md": "rubrika.md",
+  "walk-test.md": "test-razhodka.md",
+  "traps.md": "kapani.md"
+}

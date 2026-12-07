@@ -1,0 +1,147 @@
+# Project Harness
+
+[На български](README.bg.md)
+
+A standard for the system files around an AI agent: `AGENTS.md`, `CLAUDE.md`, state, memory, knowledge and checks. It is for projects that have outgrown one instruction file: a lot of information, many requirements, several skills, more than one agent, and a person who has to approve what comes out.
+
+The repository holds four things:
+
+- **[The standard](STANDARD.md):** 38 short rules in seven groups, each with the level at which it starts.
+- **[Templates](templates/):** every system file, ready to copy, for three sizes of project.
+- **[Scripts](scripts/):** a survey that maps a folder full of documents, a check that measures a project against the standard, a keep-out check for texts that leave, and two helpers. All of them only read. Python standard library only.
+- **[A skill](SKILL.md):** so an agent can set up a new project, start from a pile of documents, audit an existing project, or migrate one that has grown too large.
+
+## Why
+
+When an agent's work goes wrong in a long project, the model is rarely the cause. Three things are usually missing: the context in one place, a sensor for what a human reviewer would catch, and a memory for what the last review taught. And one thing is usually too much: an instruction file that has grown for months, read in full by every session, with decisions stacked on decisions.
+
+In one real project the instruction file had 179 lines and weighed 75 KB. In another, the file of next steps reached 95 KB, most of them done. A status column in a folder map was wrong two days after it was written. Five skills existed under the same name in three places, and no two copies were identical. The [field notes](references/field-notes.md) list thirty such cases and the rule that came of each.
+
+## The idea in one table
+
+| Part | The question it answers | Where |
+|---|---|---|
+| Context | What does the agent know from the start? | `AGENTS.md`, `knowledge/` |
+| Guides | What steers it before it acts? | `guides/`, `skills/` |
+| Sensors | What checks the result afterwards? | `checks/`, hooks |
+| Memory | What persists between sessions and between models? | `memory/`, `NOW.md`, `LOG.md` |
+
+Around them: `work/`, one folder per task with a contract and a verdict, and `inbox/` for what nobody has processed yet. Everything is plain text, so Claude Code, Codex, Gemini CLI or any other agent reads the same files through one entry point.
+
+## Three levels
+
+| Level | Fits | Files |
+|---|---|---|
+| 1. Project | one deliverable, some weeks, one agent | entry file, pointer, `NOW.md`, `LOG.md`, decisions, the check |
+| 2. Catalogue and shelves | months of work, many decisions, much reference material | adds a knowledge router, guides, folder contracts, a plan, a session-start hook |
+| 3. Harness | several projects, agents and reviewers; outputs that go public | adds Step 0 and modes, approved lessons, task contracts, internal zones, a keep-out list, the walk test |
+
+Pick the smallest that fits and move up when a trigger appears. See [levels](references/levels.md).
+
+## Is it for you?
+
+It fits best when several of these are true:
+
+- The work runs for months and comes back every week: an editorial desk, the communication of a funded project, a product with its documentation, research built on sources.
+- Facts must be right and carry their source: numbers, names, dates, obligations from an agreement.
+- A person reviews what goes out, and their corrections should not be lost.
+- More than one agent or model works in the same folder.
+- Internal material lies next to material meant for the public.
+- The instruction file has grown for months, or there are a hundred documents and nobody is sure which version is true.
+
+It is the wrong tool for a single question, for a code repository whose tests already do the checking, for a fixed pipeline of stages, for searching thousands of documents, for a team that needs permissions, and for anything nobody will own. [Levels](references/levels.md) says what fits each of those instead.
+
+## Quick start
+
+A new project:
+
+```
+python scripts/init.py path/to/project --level 2 --project "My project" --owner "My name"
+cd path/to/project
+python checks/check.py
+```
+
+Then fill in the first paragraph, the folder map and the hard rules of `AGENTS.md`, open a new agent session and ask what the project is and what the agent must not do. If the answer is wrong, fix the files, not the prompt.
+
+A folder full of documents, versions and copies:
+
+```
+python scripts/survey.py --root path/to/folder
+```
+
+It moves nothing. It shows the kinds of files, the identical copies, the names that differ only by a version word, the files that look like keys, and what to do first. [From a pile of documents](references/from-a-mess.md) has the rest, with a worked example: what every session had to read fell from about 8,950 tokens to about 2,100 in the first session, without moving a file. To practise, `python examples/make_mess.py /tmp/mess` builds such a folder.
+
+An existing project, measured as it is:
+
+```
+python scripts/check.py --root path/to/project
+```
+
+Without a `harness.json` the script guesses the names (`CLAUDE.md`, `NEXT_STEPS.md`, `PROGRESS.md` and so on) and reports sizes, broken links, dated statements in the entry file and missing pointers. It never changes a file. [Migration](references/migration.md) says what to do with the result.
+
+As a skill: put this folder, named `project-harness`, where your agent looks for skills, and ask it to "set up a harness for this project" or "audit this folder against the harness standard".
+
+## What the check reports
+
+The output for a real project after six weeks of daily work, with `--brief` (the path is changed):
+
+```
+Project Harness check 0.1  /projects/example  (names guessed, no harness.json)
+
+ENTRY
+  FAIL  CLAUDE.md: 179 lines, 75.5 KB, about 19,148 tokens; over the budget 150 lines, 16 KB (A2)
+  warn  CLAUDE.md: 88 dates in the text. Decisions and history belong in the decisions file and the log, with only the current rule here (A2, B6)
+  warn  the entry file is CLAUDE.md, so only one tool reads the rules. Move them to AGENTS.md and leave a pointer here (A1)
+
+STATE
+  warn  NEXT_STEPS.md: 231 lines, 40.3 KB, about 10,201 tokens; over the budget of 120 lines, 12 KB. Keep what is open; move the rest to the log or the archive (B3)
+
+SUMMARY  1 failed, 3 warnings. Fix the failures.
+START    every session reads about 29,349 tokens before its task: CLAUDE.md 19,148 + NEXT_STEPS.md 10,201
+```
+
+The letters in brackets are the rules of the standard. Token counts are rough estimates: characters divided by four, and by two for non-Latin text.
+
+## What is in the repository
+
+```
+STANDARD.md            the rules
+SKILL.md               the skill: set up, audit, migrate, grow
+references/
+  system-files.md      each file: its job, its budget, what it never holds
+  levels.md            three sizes, the triggers for moving between them, and when not to use this
+  from-a-mess.md       from a pile of documents: survey, declare, then one task at a time
+  migration.md         from one overgrown instruction file to the standard
+  layers.md            global, project, folder and tool: what loads when, and where they collide
+  naming.md            roles and names; other languages
+  field-notes.md       thirty things that went wrong and the rule that came of each
+templates/             the system files, with level markers
+scripts/
+  survey.py            the map of a folder that grew without a system; read-only
+  init.py              start a project at level 1, 2 or 3; never overwrites
+  check.py             the harness check; read-only
+  keep_out.py          fails a text that contains a phrase from the keep-out list
+  new_task.py          a dated task folder with contract and verdict
+  names-bg.json        an example of another naming set
+  selftest.py          runs all of the above on generated projects
+examples/
+  tidewater-lab/       a small invented project at level 3, filled in
+  make_mess.py         builds a messy folder to practise on
+```
+
+## How it relates to other work
+
+- **[AGENTS.md](https://agents.md)** is the format of the entry file. This standard says what goes into it, what stays out, and what stands around it.
+- **[Agent Skills](https://agentskills.io/home)** (SKILL.md) is the format of the skills a harness uses. This repository is itself one.
+- **[Interpretable Context Methodology](https://arxiv.org/abs/2603.16021)** and the [icm-architect](https://github.com/RinDig/icm-architect) skill treat folder structure as agent architecture, with numbered stage folders for pipelines. Several mechanisms here adapt ideas from that work: the task contract, the verdict line, the walk test, the keep-out list and the moving procedure. This standard differs in its focus: work organised by mode instead of by pipeline stage, a human reviewer and an approved memory at the centre, budgets measured by a script, and the layers above the project (global files, plugins, installed skills). The two fit together: a pipeline inside a harness can be an ICM workspace.
+
+## Status
+
+Version 0.1. The rules come from daily use in four projects; the scripts and the templates are new. `scripts/selftest.py` tests them, and a workflow runs it on Linux, Windows and macOS at every push. On Windows, use `py` where these pages say `python` if that is how Python is started there. Expect changes. Rule G3 applies to the standard too: a rule that never fires will be removed.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+By Petar Teodosiev ([petar-nauka](https://github.com/petar-nauka)).
+

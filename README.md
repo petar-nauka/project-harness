@@ -11,6 +11,8 @@ The repository holds four things:
 - **[Scripts](scripts/):** a survey that maps a folder full of documents, a check that measures a project against the standard, a keep-out check for texts that leave, and two helpers. All of them only read. Python standard library only.
 - **[A skill](SKILL.md):** so an agent can set up a new project, start from a pile of documents, audit an existing project, or migrate one that has grown too large.
 
+![Project Harness: Claude Code, Codex and Gemini CLI read the same context, guides, memory and checks, with human review and approval at the end](assets/project-harness.jpg)
+
 ## Why
 
 When an agent's work goes wrong in a long project, the model is rarely the cause. Three things are usually missing: the context in one place, a sensor for what a human reviewer would catch, and a memory for what the last review taught. And one thing is usually too much: an instruction file that has grown for months, read in full by every session, with decisions stacked on decisions.

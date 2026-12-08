@@ -1,6 +1,6 @@
 # Field notes: what went wrong, and the rule that came of it
 
-Each rule in the standard is there because something happened. These notes come from a few months of daily work in four projects of different kinds: an email outreach project built on documents and presentations, a search engine for an online shop, an editorial harness for an association and its EU-funded projects, and one for a popular-science outlet. The agents were Claude Code, Codex and Gemini CLI. The projects are not named and the details are reduced to what a reader needs.
+Each rule in the standard is there because something happened. These notes come from a few months of daily work in five projects of different kinds: an email outreach project built on documents and presentations, a search engine for an online shop, a pipeline that writes the product data of the same shop, an editorial harness for an association and its EU-funded projects, and one for a popular-science outlet. The agents were Claude Code, Codex and Gemini CLI. The projects are not named and the details are reduced to what a reader needs.
 
 ## Size
 
@@ -83,6 +83,38 @@ These three came from the first outside tests of this repository, in December 20
 **32. A session-start hook failed in silence.** On Windows `python` was missing, and the `exit 0` meant to keep a failing hook from blocking the session hid the failure as well. The session started as if the check had passed. *A hook exits 0 but says what did not run; see [layers](layers.md).*
 
 **33. The repository of the standard failed its own check.** The first thing an outside reader did was run `check.py` on the repository itself, and it stopped for want of an entry file. Once it had one, the new check of paths in code spans reported nine example paths in the reference pages as missing. *The repository follows level 1; rule A3 lets a page of example paths be written down as an exception.*
+
+## A migration of a large working project
+
+These came from moving one project to the standard in December 2026, after four and a half months of daily work: an entry file of 148 KB, a next-steps file of 282 KB and a log of 590 KB.
+
+**34. 343 lines were marked open, and most of them were not.** An item marked open on one date was done two weeks later; the work was recorded in a newer section and in the log, and the old mark stayed. A review with evidence found that only 141 of the 343 had no later record that closed them. Sorting them by eye would have lost some and kept many finished ones. *Rule B3: a finished item leaves the list in the same session. Step 5 of the migration: carry everything, then review each item with a quotation that a script checks.*
+
+**35. A verbatim move broke six links, and nobody saw it for two and a half months.** A section went word for word from the root into a subfolder; its relative links now pointed one folder too low. A move done by script, which rebased every link and checked that every old line had exactly one new place, broke none in 1,077 lines. Its last line, "1077 of 1077 lines have a place", was the owner's proof that nothing was lost. *`move_text.py`, and the map the owner approves as its input.*
+
+**36. A folder was moved into the archive, and its .gitignore patterns stayed behind.** Patterns such as `tool/data/` hold only for that path. After the move, 122 MB of data and the logs of customers' questions could have been committed with one `git add -A`; a check by hand with `git check-ignore -v` found it. Months earlier, a comment written after a pattern on the same line had made git ignore nothing, and 159 MB of cache were tracked. *Rule F5, a new step; the check warns about a pattern whose folder moved and fails a comment on the line of a pattern.*
+
+**37. The walk test was run by a sub-agent of the session that had done the migration.** It had loaded the old entry file at the start of the session, before the migration. Its answers were right because it also opened the new files, but the test proved nothing. *The walk test runs after the last change, in a new process.*
+
+**38. A style block was copied into the project, against the rule of one home.** The agent read the global file at the start of the session, before the owner had moved that block into a hook. The reference pages described exactly this collision, and the description did not prevent it. *Rule B1 across layers, checked by code: the same paragraph in the project and in a file loaded from outside it is a warning.*
+
+**39. The task list reached 191 KB, with 573 ticked items, and the check did not see it.** Its name was not one the check knew, and "a new task replaces the list" was a rule nobody enforced. *`TASKS.md` as a role with a budget; a large file in the root that no role declares is a warning.*
+
+**40. The entry file grew to 148 KB, week after week, and nothing showed it.** No hook ran the check; the project had no session-start hook, which the standard gave only from level 2. A budget says when a file has passed its line, not that it is heading there. *Rule E4 from level 1; `trend.py` compares the sizes with the last record and with a month ago.*
+
+**41. "Commit" was taken to mean "upload".** The project had a private repository with its first version only; the last local commit was three months old, and 1,683 files had no earlier version, among them the owner's approvals. The safety net existed and was not used. *Rule F4: a local commit after each step of a migration; [git for owners](git-for-owners.md); the check notes system files in no commit.*
+
+**42. Keys lived in plain text files.** A shop's key and secret sat in a `.txt` in the root, unignored for weeks; a `.env` two folders down was invisible to the check, which looked only one level deep. *Rule F1, checked in every folder, by file name and by the shape of a key.*
+
+**43. Six of 25 broken links were in reports that scripts write again on every run.** Fixing them by hand was pointless. *`generated_dirs` in `harness.json`: their links are counted apart, as a note.*
+
+**44. A warning that would stand for ever.** Only one tool read the rules, so `CLAUDE.md` was the entry file on purpose; the check could not record that choice, and an exception for the size of the entry file had no date to look at it again. *Rule A3: an exception may name rule A1, and may carry a review date.*
+
+**45. A rule's topic written as code, not as a link.** The walk-test agent found the history of a rule only by searching. When the topic became a link, it was one step. *Step 3 of the migration; the check notes a word in code that names a file in the knowledge or memory folders.*
+
+**46. A README kept a section "Status (30 July)" four months later.** The check read only the entry file for status. *Rule B2: a status heading in a README is a warning.*
+
+**47. The check reported an example as a broken link.** A link written inside inline code, to show its form, was read as a real one. The check already skipped code blocks, not code within a line. *The link check skips inline code too.*
 
 ## What did not need a rule
 

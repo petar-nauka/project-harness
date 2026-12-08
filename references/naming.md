@@ -9,6 +9,7 @@ The standard fixes roles, not names. A project may use any names, as long as `ha
 | Entry file | `AGENTS.md` | `AGENTS.md` |
 | What is open | `NOW.md` | `NOW.md` |
 | Dated record | `LOG.md` | `LOG.md` |
+| Steps of the long task in progress | `TASKS.md` | `TASKS.md` |
 | Knowledge | `knowledge/` | `znaniya/` |
 | Raw sources | `knowledge/sources/` | `znaniya/iztochnici/` |
 | Traps | `knowledge/traps.md` | `znaniya/kapani.md` |
@@ -28,9 +29,26 @@ The standard fixes roles, not names. A project may use any names, as long as `ha
 | Archive | `_archive/` | `_arhiv/` |
 | Templates | `_templates/` | `_shabloni/` |
 
-`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `README.md`, `SKILL.md` and `harness.json` keep their names in every set, because tools look for them.
+`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `README.md`, `SKILL.md` and `harness.json` keep their names in every set, because tools look for them. The one set that changes the entry file is below.
 
-Projects that began with other names for the state files are covered too: when a folder has no `harness.json`, `check.py` also recognises `NEXT_STEPS.md` and `PROGRESS.md`.
+Projects that began with other names for the state files are covered too: when a folder has no `harness.json`, `check.py` also recognises `NEXT_STEPS.md`, `PROGRESS.md` and `TASKS.md`.
+
+## The names Claude Code users already have
+
+Many people who work only with Claude Code keep `CLAUDE.md`, `PROGRESS.md` and `NEXT_STEPS.md` in every project, often because their global `CLAUDE.md` asks for them. A new project made with the default names would then have two homes for one thing, or argue with that global file. For them there is a ready set:
+
+```
+python scripts/init.py DEST --level 2 --names claude-classic
+```
+
+| Role | Default | `claude-classic` |
+|---|---|---|
+| Entry file | `AGENTS.md` | `CLAUDE.md`, with no pointer beside it |
+| What is open | `NOW.md` | `NEXT_STEPS.md` |
+| Dated record | `LOG.md` | `PROGRESS.md` |
+| Steps of the long task | `TASKS.md` | `TASKS.md` |
+
+Only Claude Code reads a `CLAUDE.md` entry file, so `init.py` writes the choice into `harness.json` as an exception to rule A1, with a review date three months on. If another agent joins the project, move the rules to `AGENTS.md` and leave the pointer. The other way to settle it is one sentence in the global file: "if a project has a `harness.json`, its names are there". That is a change to the global file, and the owner decides it ([layers](layers.md)).
 
 ## Using another set
 
@@ -38,7 +56,7 @@ Projects that began with other names for the state files are covered too: when a
 python scripts/init.py DEST --level 3 --names scripts/names-bg.json
 ```
 
-The mapping file is plain JSON: default name to your name, for folders and for files. The names are replaced in the paths, inside the copied templates and in `harness.json`. To make a set for another language, copy `names-bg.json` and change the right-hand side.
+`--names bg` and `--names claude-classic` find the sets that come with the scripts. The mapping file is plain JSON: default name to your name, for folders and for files. The names are replaced in the paths, inside the copied templates and in `harness.json`. To make a set for another language, copy `names-bg.json` and change the right-hand side.
 
 ## Rules for names
 

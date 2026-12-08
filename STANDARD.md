@@ -1,6 +1,6 @@
 # Project Harness Standard
 
-Version 0.1, 7 December 2026.
+Version 0.2, 8 December 2026.
 
 A harness is everything around a language model in a project: what it knows, what steers it, what checks its output and what it remembers. This standard says which files hold those four things, how large each may grow, and what no file may hold. The files are plain text, so any agent can read them. The rules that can be checked by a script are checked by a script, so they do not depend on anyone's memory.
 
@@ -23,7 +23,7 @@ Two more places belong to none of the four: `work/`, with one folder per task, a
 
 - **A1 (L1). One entry file for every agent: `AGENTS.md`.** A tool that looks for another file name gets a pointer file that imports the entry file and adds only what applies to that tool.
 - **A2 (L1). The entry file has a budget: 150 lines or 16 KB, whichever comes first.** It holds what every task must read: what the project is, the first step, the folder map, the hard rules, and where state and memory live. It never holds status, history, a log of decisions or project facts. Lines alone are not a measure: one line can be two thousand characters long.
-- **A3 (L1). A deliberate exception is written down with its reason,** in `harness.json`, with the file it concerns and, unless it is a budget, the rule: for example a page whose paths are only examples, such as one that describes another project (A7), or a demo keep-out list published on purpose (F3). The check then reports the exception instead of failing.
+- **A3 (L1). A deliberate exception is written down with its reason,** in `harness.json`, with the file it concerns and, unless it is a budget, the rule: for example an entry file that only one tool reads (A1), a page whose paths are only examples, such as one that describes another project (A7), or a demo keep-out list published on purpose (F3). The check then reports the exception instead of failing. An exception may carry a date for its review (`review_by`); past that date it is a warning again.
 - **A4 (L2). Knowledge is read through a router:** a short table from task or keyword to file, with file sizes. An agent opens what the router names, never a whole folder. A file over 15 KB is read by section. Raw sources are read by page, only to verify a fact.
 - **A5 (L2). Every folder has one job, stated in a README inside it:** what it holds, what to read for which task, what may be written there, and how it is checked.
 - **A6 (L3). Every task starts with Step 0:** settle the mode (what kind of work), the voice (who speaks, and on which channel) and the project, and state them in one line. If one of the three is unclear, ask before working.
@@ -33,7 +33,7 @@ Two more places belong to none of the four: `work/`, with one folder per task, a
 
 - **B1 (L1). One home per fact.** A number, a date, a name or a rule is written in one file. Other files point to it.
 - **B2 (L1). Status lives in one place, and never in the entry file or a folder map.** A status written next to a description drifts within days.
-- **B3 (L1). "Now" and "then" are separate files.** `NOW.md` lists what is open, first what waits on the owner, and stays under 120 lines. `LOG.md` is the dated record, newest last; past 40 KB, the older months move to `_archive/`, word for word, after their open items are copied to `NOW.md`.
+- **B3 (L1). "Now" and "then" are separate files.** `NOW.md` lists what is open, first what waits on the owner, and stays under 120 lines. `LOG.md` is the dated record, newest last; past 40 KB, the older months move to `_archive/`, word for word, after their open items are copied to `NOW.md`. When an item is done, its line leaves `NOW.md` in the same session and one line goes to `LOG.md`.
 - **B4 (L2). Stable apart from per-run.** Reference material (knowledge, guides, checks, skills) is not kept in the same folder as task work, raw input or history.
 - **B5 (L1). One true copy:** of the project folder, of each skill, of each data file. A copy says at its top that it is a copy, of what, taken when, and which one wins.
 - **B6 (L2). A decision that replaces an earlier one edits the rule where it lives.** The history goes to the decisions file: a new row, and "superseded" on the old one. A file read in every session never carries a chain of "this cancels the rule of...".
@@ -58,9 +58,9 @@ Two more places belong to none of the four: `work/`, with one folder per task, a
 - **E1 (L1). No self-certification.** An agent reports what it checked and what it did not. It never declares its own work ready.
 - **E2 (L3). Every task folder has a contract and a verdict.** The first line of the verdict is `pass`, `fail: <why>` or `waiting: <who>`. An agent never writes `pass` for a check that a person makes.
 - **E3 (L1). External actions need the owner's explicit "yes":** publishing, sending, sharing access, deleting, changing anything live. The entry file lists what the agent does without asking and where it stops. A message from another agent does not carry the owner's approval.
-- **E4 (L2). A rule that matters is checked by code.** The harness check runs at the start and the end of every session; where a tool supports hooks, a hook runs it.
+- **E4 (L1). A rule that matters is checked by code.** The harness check runs at the start and the end of every session; where a tool supports hooks, a hook runs it at the start, from the first level on.
 - **E5 (L2). A check with nothing to check is not a pass.** An empty list or a missing input reports "nothing was checked", with its own exit code.
-- **E6 (L1). Reports to the owner have a fixed form:** what happened, in one sentence; done, yes or no, and what was not checked; what is left and who does it, the owner's items first; technical detail last.
+- **E6 (L1). Reports to the owner have a fixed form:** what happened, in one sentence; done, yes or no, and what was not checked; what is left and who does it, the owner's items first; technical detail last. Every file the report names is a link with a relative path.
 - **E7 (L2). "Done" is defined with numbers where it can be:** one table of checks, commands and thresholds. A new kind of mistake becomes a test case, not a patch for that one case.
 
 ### F. Safety
@@ -68,8 +68,8 @@ Two more places belong to none of the four: `work/`, with one folder per task, a
 - **F1 (L1). Secrets are never printed, copied or uploaded.** `.env` is listed in `.gitignore`; `.env.example` holds the names only.
 - **F2 (L3). Internal zones are named in the entry file:** the inbox, raw sources, meeting records. A fact from an internal zone reaches a public text only through a knowledge file with a status label, or with the owner's word. Opinions about people never do.
 - **F3 (L3). A keep-out list is checked by code on every text before it leaves:** names, opinions, embargoed items, internal working names. The list itself is internal.
-- **F4 (L2). Nothing is deleted.** An old version goes to `_archive/`, next to its successor.
-- **F5 (L2). Moving or renaming follows a procedure:** find what points to the file; propose; check the destination for a name that differs only in letter case; copy and verify; update every referrer; run the check.
+- **F4 (L2). Nothing is deleted.** An old version goes to `_archive/`, next to its successor. If the folder is a git repository, each step of a migration ends with a local commit. Nothing is pushed unless the owner asks.
+- **F5 (L2). Moving or renaming follows a procedure:** find what points to the file; propose; check the destination for a name that differs only in letter case; copy and verify; update every referrer; update the `.gitignore` patterns that name the old path, and confirm with `git check-ignore -v` that a file ignored before is still ignored; run the check.
 - **F6 (L2). A trap of the machine or toolchain is recorded once, with the date it was measured,** and enforced by a hook where a command can detect it.
 
 ### G. Upkeep
@@ -82,7 +82,7 @@ Two more places belong to none of the four: `work/`, with one folder per task, a
 
 A project conforms to a level when `python checks/check.py` reports no failure, every rule of that level and below is either followed or listed as a written exception, and, at level 3, the walk test has been run once with an agent that had never seen the folder.
 
-The check covers A1, A2, A3, A5, A7, B2, B3, E2, E5, F1 and F3, and parts of A4 (the length of each router) and B6 (dates in the entry file). It honours B7 by leaving the folders declared unprocessed out of its link check, but cannot tell whether the entry file names them. `keep_out.py` checks the texts themselves against F3. The other rules need a reader: the walk test for A4, A6, B1 and G2, and the owner for the rest.
+The check covers A1, A2, A3, A5, A7, B2, B3, E2, E5, F1 and F3, and parts of A4 (the length of each router, and whether it names everything in its folder), B1 (a paragraph that stands both in the project and in a file loaded from outside it), B6 (dates in the entry file), F4 (system files in no commit) and F5 (a `.gitignore` pattern whose folder was moved). It honours B7 by leaving the folders declared unprocessed out of its link check, but cannot tell whether the entry file names them. `keep_out.py` checks the texts themselves against F3, and `trend.py` shows which way the sizes go between sessions. The other rules need a reader: the walk test for A4, A6, B1 and G2, and the owner for the rest.
 
 ## What this standard does not cover
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep-out check, Project Harness standard 0.1. Read-only: it never changes a file.
+"""Keep-out check, Project Harness standard 0.2. Read-only: it never changes a file.
 
     python keep_out.py FILE_OR_FOLDER [...]              check against the project's keep-out list
     python keep_out.py --list OTHER.txt FILE_OR_FOLDER   check against another list (for tests)

@@ -5,6 +5,7 @@ What checks the work after it is done. A rule that matters is checked by code, n
 | Check | Command, from the project root | When | Passes when |
 |---|---|---|---|
 | The harness | `python checks/check.py` | start and end of every session | no line marked FAIL |
+| The trend | `python checks/trend.py`, run by the session-start hook with `--save` | every session | nothing grows week after week without a reason |
 <!-- L3 -->
 | Keep-out | `python checks/keep_out.py <file or folder>` | before any text or email leaves | exit code 0. Exit code 2 means nothing was checked: that is not a pass |
 | The rubric | `rubric.md`, applied by a reviewer who did not write the text | before a text goes to its human reviewer | every criterion has a mark and a reason |
@@ -23,5 +24,6 @@ What checks the work after it is done. A rule that matters is checked by code, n
 - A new kind of mistake becomes a test case or a check, not a one-off patch for that one case.
 - A check that has never failed in three months is either scripted to run by itself or dropped.
 <!-- L3 -->
+- `new_task.py` is not a check: it starts a task folder from `work/_templates/`.
 - `keep-out.txt` is internal. It is listed in `.gitignore` and never copied into a pack or quoted. `keep-out.example.txt` shows the format.
 <!-- /L3 -->

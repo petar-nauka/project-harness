@@ -2,7 +2,7 @@
 
 This folder holds what an agent needs to write for Tidewater Lab, a small coastal research group: news for the website and a monthly newsletter, mostly about the SALTMARSH restoration study. Lena, the site lead, approves everything that goes out. Read this file before any task here. It applies to every model and every tool.
 
-Project Harness Standard 0.1, level 3. Owner: Lena. The working folder is `examples/tidewater-lab` in the Project Harness repository; no other copy is used. Everything here is invented, to show the standard filled in.
+Project Harness Standard 0.2, level 3. Owner: Lena. The working folder is `examples/tidewater-lab` in the Project Harness repository; no other copy is used. Everything here is invented, to show the standard filled in.
 
 ## Step 0: before any task
 

@@ -47,6 +47,276 @@ def git_repo(folder: Path) -> None:
     (folder / ".git").mkdir(exist_ok=True)
 
 
+def has_git() -> bool:
+    try:
+        return subprocess.run(["git", "--version"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def project(folder: Path, files: dict[str, str], harness: dict | None = None) -> Path:
+    """A small project: an entry file and the files given; harness.json when given."""
+    folder.mkdir(parents=True, exist_ok=True)
+    files = {"AGENTS.md": "# Test\n\nRules here.\n", **files}
+    for name, text in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    if harness is not None:
+        (folder / "harness.json").write_text(json.dumps(harness), encoding="utf-8")
+    return folder
+
+
+def check_lines(scripts: Path, root: Path, *extra: str, env: dict | None = None) -> tuple[int, list[str], str]:
+    code, out = run(str(scripts / "check.py"), "--root", str(root), "--json", *extra, env=env)
+    try:
+        report = json.loads(out)
+    except ValueError:
+        return code, [], out
+    return code, [f"{kind} {text}" for kind, text in report.get("lines", [])], out
+
+
+def field_checks(work: Path, scripts: Path, env: dict) -> None:
+    """The checks added after a migration of a large working project (field notes 34 to 47)."""
+    git = has_git()
+    today = __import__("datetime").date.today()
+
+    # Open and done marks in the wrong file; a task list with a finished task; a large file no role declares.
+    root = project(work / "marks", {
+        "NOW.md": "# Now\n\n- [ ] still to do\n- [x] done already\n",
+        "LOG.md": "# Log\n\n## 2026-11-01\n\n- did one thing\n- [ ] left open in the log\n",
+        "TASKS.md": "# Tasks\n\n" + "".join(f"- [x] step {i}\n" for i in range(40)),
+        "HANDOFF.md": "# Handoff\n\n" + "old notes\n" * 2600,
+        "README.md": "# Marks\n\n## Status (2026-07-30)\n\nAll fine.\n",
+    })
+    code, lines, out = check_lines(scripts, root)
+    text = "\n".join(lines)
+    expect("check warns about a finished item in the list of what is open (B3)", "finished item" in text, text or out)
+    expect("check warns about an item marked open in the log (B3)", "marked open in the log" in text, text or out)
+    expect("check finds TASKS.md and warns about a finished task left in it", "TASKS.md: 40 ticked" in text, text or out)
+    expect("check warns about a large root file that no role declares (B2)", "HANDOFF.md" in text and "no role declares" in text,
+           text or out)
+    expect("check warns about a status heading in README.md (B2)", "status heading" in text, text or out)
+
+    # Written exceptions: rule A1, and a review date that has passed (A3, G3).
+    root = project(work / "a1", {"CLAUDE.md": "# Claude only\n\nRules.\n", "NOW.md": "# Now\n"}, {
+        "entry": "CLAUDE.md", "pointers": [], "exceptions": [
+            {"file": "CLAUDE.md", "rule": "A1", "reason": "only Claude reads the rules", "date": "2026-12-08",
+             "review_by": "2099-01-01"},
+            {"file": "NOW.md", "reason": "test", "date": "2026-01-01", "review_by": "2026-02-01"}]})
+    (root / "AGENTS.md").unlink()
+    code, lines, out = check_lines(scripts, root)
+    text = "\n".join(lines)
+    expect("check takes a written exception to rule A1 as a choice, not a warning",
+           not any(line.startswith("warn the entry file is") for line in lines) and "Written exception: only Claude" in text,
+           text or out)
+    expect("check warns when the review date of an exception has passed", "was to be reviewed by 2026-02-01" in text, text or out)
+    expect("an exception to rule A1 does not excuse a budget", '"rule": "A1"' not in json.dumps(
+        [l for l in lines if "over the budget" in l]), text or out)
+
+    # A link written inside inline code is an example; links in generated folders are counted apart.
+    root = project(work / "code-links", {
+        "AGENTS.md": "# Test\n\nA link is written `[text](missing.md)`. Real: [now](NOW.md).\n",
+        "NOW.md": "# Now\n",
+        "output/report.md": "# Report\n\n[old](gone.xlsx)\n",
+    }, {"generated_dirs": ["output"]})
+    code, lines, out = check_lines(scripts, root)
+    text = "\n".join(lines)
+    expect("check does not take a link inside inline code for a broken link", "FAIL" not in text and "missing.md" not in text,
+           text or out)
+    expect("check counts broken links in generated folders apart, as a note",
+           "1 broken links in folders that scripts write again" in text and code == 0, text or out)
+
+    # A word in code that names a knowledge file is better a link; a folder whose router misses a file.
+    root = project(work / "router", {
+        "AGENTS.md": "# Test\n\nThe price rule holds (`pricing`).\n",
+        "NOW.md": "# Now\n",
+        "memory/pricing.md": "# Pricing decisions\n",
+        "memory/README.md": "# Memory\n\nNothing listed here.\n",
+    }, {"contract_dirs": ["memory"]})
+    code, lines, out = check_lines(scripts, root)
+    text = "\n".join(lines)
+    expect("check notes a word in code that names a knowledge or memory file", "`pricing` in AGENTS.md names memory/pricing.md"
+           in text, text or out)
+    expect("check warns about a file that its folder's README does not name", "does not name 1" in text and "pricing.md" in text,
+           text or out)
+
+    # Keys: in any folder, by name and by their shape; .gitignore patterns that stopped working.
+    key = "sk-" + "a1B2" * 8
+    root = project(work / "keys", {
+        "NOW.md": "# Now\n",
+        "_archive/old/tool/.env": "KEY=1\n",
+        "API-shop.txt": "see the vault\n",
+        "notes/local-model.txt": f"token = {key}\n",
+        "_archive/advisor/data/rows.csv": "a,b\n",
+        ".gitignore": "advisor/data/\ncache/  # 50 MB\n",
+    })
+    if git:
+        git_repo(root)
+    code, lines, out = check_lines(scripts, root)
+    text = "\n".join(lines)
+    expect("check finds a .env two folders down", "_archive/old/tool/.env" in text, text or out)
+    expect("check finds a key by its shape in a text file, without printing it",
+           "notes/local-model.txt holds what looks like a key" in text and key not in out, text or out)
+    expect("check finds a file named like a key", "API-shop.txt" in text, text or out)
+    expect("check fails a .gitignore pattern with a comment on the same line", "comment after the pattern" in text and code == 1,
+           text or out)
+    if git:
+        expect("check warns that a .gitignore pattern lost its folder to a move (F5)",
+               "ignores advisor/data" in text and "_archive/advisor/data" in text, text or out)
+        (root / ".gitignore").write_text(".env\nAPI-*.txt\nnotes/local-model.txt\n_archive/advisor/data/\ncache/\n", encoding="utf-8")
+        code, lines, out = check_lines(scripts, root)
+        text = "\n".join(lines)
+        expect("check passes keys and moved folders once .gitignore covers them",
+               code == 0 and "FAIL" not in text and "ignores advisor" not in text, text or out)
+        expect("check notes system files that are in no commit (F4)", "in no commit" in text, text or out)
+
+    # The same paragraph in the project and in the global file (B1 across layers).
+    shared = ("Explain code in plain words: first what a thing does and why it matters, then the detail. "
+              "Explain each term the first time it appears, with one sentence, and use a short example when the idea is abstract.")
+    config = work / "config-layers"
+    config.mkdir()
+    (config / "CLAUDE.md").write_text(f"# Global\n\n{shared}\n", encoding="utf-8")
+    (config / "style.md").write_text("Answer in Bulgarian.\n", encoding="utf-8")
+    (config / "settings.json").write_text(json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [
+        {"type": "command", "command": f'cat "{(config / "style.md").as_posix()}"'}]}]}}), encoding="utf-8")
+    root = project(work / "layers", {"AGENTS.md": f"# Test\n\n{shared}\n", "NOW.md": "# Now\n"})
+    layer_env = {**env, "CLAUDE_CONFIG_DIR": str(config)}
+    code, lines, out = check_lines(scripts, root, env=layer_env)
+    text = "\n".join(lines)
+    expect("check warns about a paragraph that stands in the project and in the global file",
+           "the same paragraph stands in AGENTS.md:3" in text, text or out)
+    code, out = run(str(scripts / "check.py"), "--root", str(root), "--layers", env=layer_env)
+    expect("check --layers measures a hook that adds a file to every message", "to every message" in out and "LAYERS" in out, out)
+
+    # A migration backlog: a note while recent, a warning when the review is overdue.
+    root = project(work / "backlog", {"NOW.md": "# Now\n",
+                                      "BACKLOG.md": "# Backlog of 2026-01-02: open items carried over\n\n- [ ] [NOW:3](x.md) a\n"})
+    code, lines, out = check_lines(scripts, root)
+    expect("check warns about a migration backlog not reviewed within 30 days",
+           any("items left" in line and line.startswith("warn") for line in lines), "\n".join(lines) or out)
+    (root / "BACKLOG.md").write_text(f"# Backlog of {today.isoformat()}\n\n- [ ] [NOW:3](NOW.md) a\n", encoding="utf-8")
+    code, lines, out = check_lines(scripts, root)
+    expect("check notes a recent migration backlog", any("items left" in line and line.startswith("note") for line in lines),
+           "\n".join(lines) or out)
+
+    # The names many Claude Code users already have (init.py --names claude-classic).
+    classic = work / "classic"
+    code, out = run(str(scripts / "init.py"), str(classic), "--level", "2", "--names", "claude-classic")
+    expect("init --names claude-classic makes CLAUDE.md the entry file, with NEXT_STEPS.md and PROGRESS.md",
+           code == 0 and (classic / "CLAUDE.md").is_file() and not (classic / "AGENTS.md").exists()
+           and (classic / "NEXT_STEPS.md").is_file() and (classic / "PROGRESS.md").is_file()
+           and "@AGENTS.md" not in (classic / "CLAUDE.md").read_text(encoding="utf-8"), out)
+    code, out = run("checks/check.py", "--strict", cwd=classic)
+    expect("check passes a claude-classic project with --strict", code == 0, out)
+
+    # The trend: the change since the last record.
+    root = project(work / "trend", {"NOW.md": "# Now\n"})
+    (root / "checks").mkdir()
+    history = root / ".harness"
+    history.mkdir()
+    (history / "history.jsonl").write_text(json.dumps({"date": "2026-01-01", "entry_kb": 0.0, "now_kb": 0.0,
+                                                       "start_tokens": 0, "failed": 0, "warnings": 0}) + "\n", encoding="utf-8")
+    (root / "AGENTS.md").write_text("# Test\n\n" + "A rule that every task reads.\n" * 60, encoding="utf-8")
+    code, out = run(str(scripts / "trend.py"), "--root", str(root), "--save")
+    expect("trend says what grew since the last record and keeps today's",
+           code == 0 and "TREND" in out and "entry file +" in out
+           and len((history / "history.jsonl").read_text(encoding="utf-8").splitlines()) == 2, out)
+    code, out = run(str(scripts / "trend.py"), "--root", str(root), "--save")
+    expect("trend keeps at most one record a day",
+           len((history / "history.jsonl").read_text(encoding="utf-8").splitlines()) == 2, out)
+
+    # check.py and survey.py find key files by the same names.
+    sources = {name: (scripts / name).read_text(encoding="utf-8") for name in ("check.py", "survey.py")}
+    for pattern in ("SECRET = ", "CODE_SECRET = ", "NOT_SECRET = "):
+        lines_of = {name: [l for l in text.splitlines() if l.startswith(pattern)] for name, text in sources.items()}
+        expect(f"check.py and survey.py share {pattern.strip(' =')}", lines_of["check.py"] == lines_of["survey.py"] != [],
+               str(lines_of))
+
+
+def migration_scripts(work: Path, scripts: Path) -> None:
+    """freeze, carry_open, verify_quotes, move_text and rotate_log on a small old project."""
+    old = project(work / "migrate", {
+        "CLAUDE.md": "# Old entry\n\nRead [rules](docs/rules.md) and [web](https://example.org).\n\n## Decisions\n\n"
+                     "- 2026-07-01 we decided X, see [the rules](docs/rules.md#top)\n- 2026-07-02 another, [ref]\n\n"
+                     "[ref]: docs/rules.md\n",
+        "docs/rules.md": "# Rules\n",
+        "NEXT_STEPS.md": "# Next\n\n## Week 1\n- [ ] write the thing\n- [x] done thing\n- ⬜ call the printer\n"
+                         "## Week 2\n- waiting on the board for X\n- TODOS is not a marker\n```\n- [ ] in code\n```\n",
+        "PROGRESS.md": "# Progress\n\nIntro.\n\n## 2026-07-28 morning\n- did a, see [r](docs/rules.md)\n- [ ] still open\n"
+                       "### 14.08.2026\n- did b\r\n## 2026-08-20/21\n- did c\n## 25.11 evening\n- did d\n## 2026-12-01\n- did e\n",
+    })
+    (old / "AGENTS.md").unlink()
+    names = ("CLAUDE.md", "NEXT_STEPS.md", "PROGRESS.md")
+    code, out = run(str(scripts / "freeze.py"), *names, "--to", "_archive/frozen", "--root", str(old))
+    expect("freeze copies the files and proves each copy", code == 0 and "3 of 3 files frozen" in out
+           and all((old / "_archive" / "frozen" / n).read_bytes() == (old / n).read_bytes() for n in names), out)
+    code, out = run(str(scripts / "freeze.py"), "CLAUDE.md", "--to", "_archive/frozen", "--root", str(old))
+    expect("freeze never overwrites a frozen copy (exit 1)", code == 1, out)
+
+    code, out = run(str(scripts / "carry_open.py"), "--from", "NEXT_STEPS.md", "PROGRESS.md", "--to", "BACKLOG.md",
+                    "--frozen", "_archive/frozen", "--root", str(old))
+    backlog = (old / "BACKLOG.md").read_text(encoding="utf-8") if (old / "BACKLOG.md").is_file() else ""
+    items = [l for l in backlog.splitlines() if l.startswith("- [ ] [")]
+    expect("carry_open carries every open line, word for word, with a link to its frozen line, and nothing else",
+           code == 0 and len(items) == 4 and "](_archive/frozen/NEXT_STEPS.md#L4) - [ ] write the thing" in backlog
+           and "waiting on the board" in backlog and "done thing" not in backlog and "TODOS" not in backlog
+           and "in code" not in backlog, out + backlog[-600:])
+    code, out = run(str(scripts / "carry_open.py"), "--from", "NEXT_STEPS.md", "--to", "BACKLOG.md", "--root", str(old))
+    expect("carry_open refuses to overwrite a backlog (exit 1)", code == 1, out)
+
+    rows = [("NEXT_STEPS:4", "closed", "PROGRESS.md", "- did a, see [r](docs/rules.md)"),
+            ("NEXT_STEPS:6", "open", "NEXT_STEPS.md", "- ⬜ call the printer"),
+            ("NEXT_STEPS:8", "unclear", "NEXT_STEPS.md", "waiting on the board for X"),
+            ("PROGRESS:7", "closed", "PROGRESS.md", "## 2026-08-20/21")]
+    tsv = old / "verdicts.tsv"
+
+    def write_rows(table):
+        tsv.write_text("id\tverdict\tevidence_file\tevidence_quote\n" + "".join("\t".join(r) + "\n" for r in table),
+                       encoding="utf-8")
+
+    write_rows(rows)
+    code, out = run(str(scripts / "verify_quotes.py"), str(tsv), "--root", str(old), "--items", str(old / "BACKLOG.md"), "--min", "10")
+    expect("verify_quotes passes quotations that stand in their files", code == 0, out)
+    write_rows([rows[0], (rows[1][0], "open", "NEXT_STEPS.md", "- – call the printer"), *rows[2:]])
+    code, out = run(str(scripts / "verify_quotes.py"), str(tsv), "--root", str(old), "--items", str(old / "BACKLOG.md"), "--min", "10")
+    expect("verify_quotes fails a quotation with one character changed (exit 1)", code == 1 and "NEXT_STEPS:6" in out, out)
+    write_rows(rows[:3])
+    code, out = run(str(scripts / "verify_quotes.py"), str(tsv), "--root", str(old), "--items", str(old / "BACKLOG.md"), "--min", "10")
+    expect("verify_quotes fails when an item has no verdict", code == 1 and "without a verdict" in out, out)
+    tsv.write_text("id\tverdict\tevidence_file\tevidence_quote\n", encoding="utf-8")
+    code, out = run(str(scripts / "verify_quotes.py"), str(tsv), "--root", str(old))
+    expect("verify_quotes says that nothing was checked for an empty table (exit 2)", code == 2, out)
+
+    plan = old / "map.tsv"
+    plan.write_text("from\tlines\tto\theading\nCLAUDE.md\t1-4\tAGENTS.md\t# New entry\nCLAUDE.md\t5-6\t-\tthe old heading\n"
+                    "CLAUDE.md\t7-9\tmemory/decisions/general.md\tDecisions\n", encoding="utf-8")
+    code, out = run(str(scripts / "move_text.py"), "--map", str(plan), "--root", str(old))
+    expect("move_text finds a line without a place and writes nothing", code == 1 and "have no place" in out
+           and not (old / "AGENTS.md").exists(), out)
+    plan.write_text(plan.read_text(encoding="utf-8").replace("7-9", "7-10"), encoding="utf-8")
+    code, out = run(str(scripts / "move_text.py"), "--map", str(plan), "--root", str(old), "--apply")
+    moved = (old / "memory" / "decisions" / "general.md").read_text(encoding="utf-8") if code == 0 else ""
+    expect("move_text moves every line once and rebases the links", code == 0 and "10 of 10 source lines" in out
+           and "](../../docs/rules.md#top)" in moved and "[ref]: ../../docs/rules.md" in moved, out + moved)
+    code, out = run(str(scripts / "check.py"), "--root", str(old))
+    expect("no link is broken after move_text", "broken" not in out.split("LINKS", 1)[-1].split("\n\n", 1)[0] or "none broken" in out,
+           out)
+
+    original = (old / "PROGRESS.md").read_bytes()
+    code, out = run(str(scripts / "rotate_log.py"), str(old / "PROGRESS.md"), "--keep-from", "2026-11-25", "--apply")
+    expect("rotate_log stops when open items would leave without --carried", code == 1 and "carry them over" in out
+           and (old / "PROGRESS.md").read_bytes() == original, out)
+    code, out = run(str(scripts / "rotate_log.py"), str(old / "PROGRESS.md"), "--keep-from", "2026-11-25", "--apply", "--carried")
+    archive = old / "_archive"
+    parts = [archive / "progress-2026-07.md", archive / "progress-2026-08.md"]
+    ok = code == 0 and all(p.is_file() for p in parts) and "## 25.11 evening" in (old / "PROGRESS.md").read_text(encoding="utf-8")
+    if ok:
+        body = b"".join(p.read_bytes().split(b"\n\n", 2)[2] for p in parts)
+        ok = body.replace(b"../docs/", b"docs/") in original
+    expect("rotate_log moves the older months word for word, mixed date formats and line endings included", ok, out)
+
+
 def main() -> int:
     scripts = REPO / "scripts"
     with tempfile.TemporaryDirectory() as tmp:
@@ -82,7 +352,7 @@ def main() -> int:
         expect("keep_out passes the example draft", code == 0, out)
         code, out = run("checks/keep_out.py", "memory/reviews", cwd=example)
         expect("keep_out fails the internal review (exit 1)", code == 1, out)
-        for name in ("check.py", "keep_out.py", "new_task.py"):
+        for name in ("check.py", "keep_out.py", "new_task.py", "trend.py"):
             same = (example / "checks" / name).read_bytes() == (scripts / name).read_bytes()
             expect(f"the example's copy of {name} is the current one", same)
 
@@ -253,7 +523,9 @@ def main() -> int:
         # The session-start hook of the template says so when it cannot run the check.
         bash = shutil.which("bash")
         hooked = work / "hooked"
-        run(str(scripts / "init.py"), str(hooked), "--level", "2")
+        run(str(scripts / "init.py"), str(hooked), "--level", "1")
+        expect("a level 1 project gets the session-start hook and the trend script",
+               (hooked / ".claude" / "settings.json").is_file() and (hooked / "checks" / "trend.py").is_file())
         command = json.loads((hooked / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"][0]["hooks"][0]["command"]
         if bash and sys.platform != "win32":
             done = subprocess.run([bash, "-c", command], capture_output=True, text=True,
@@ -289,6 +561,9 @@ def main() -> int:
         code, out = run("checks/check.py", "--strict", cwd=examples)
         expect("check reports a page of example paths as examples once the exception is written (A3)",
                code == 0 and "by a written exception" in out, out)
+
+        field_checks(work, scripts, env)
+        migration_scripts(work, scripts)
 
         code, out = run(str(scripts / "check.py"), "--root", str(REPO), "--strict")
         expect("the repository passes its own check", code == 0, out)

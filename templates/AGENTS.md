@@ -2,7 +2,7 @@
 
 {One paragraph: what this folder is for, who uses it and what comes out of it.} Read this file before any task here. It applies to every model and every tool.
 
-Project Harness Standard 0.1, level {{LEVEL}}. Owner: {{OWNER}}. The working folder is `{absolute path}`; no other copy is used.
+Project Harness Standard 0.2, level {{LEVEL}}. Owner: {{OWNER}}. The working folder is `{absolute path}`; no other copy is used.
 
 <!-- L3 -->
 ## Step 0: before any task
@@ -56,6 +56,7 @@ Everything else is opened only when a router, a folder README or a task file sen
 | `harness.json` | Names and budgets, read by `checks/check.py` |
 <!-- L2 -->
 | `PLAN.md` | Stages of building this harness. The one home of its status |
+| `TASKS.md` | The steps of the one long task in progress. A new task replaces the list |
 | `knowledge/` | Facts, read through `knowledge/README.md`. Raw documents in `knowledge/sources/`, never read in full |
 | `guides/` | What steers the work before it starts: style, conventions, how to change the harness |
 | `checks/` | What checks the work afterwards: scripts and their rules |
@@ -73,6 +74,8 @@ This map says what each path holds, never how far it has got. Status is in `NOW.
 If a rule refers to a file that does not exist, say so and work with what is there. Never invent the contents of a missing file.
 
 ## Hard rules
+
+{Each rule as it holds today. A rule that has a history ends with a link to it, for example "([why](memory/decisions.md))", so that the reason is one step away and never copied here.}
 
 - **Facts.** Never invent figures, dates, names, quotations or sources. A fact comes from a file here, from a source you checked, or from {{OWNER}}.
 - **Status.** Planned, reported, delivered and published are different states. Say which one you mean.
@@ -99,6 +102,7 @@ If a rule refers to a file that does not exist, say so and work with what is the
 2. **Done: yes or no**, what that means, and what you could not check.
 3. What is left, numbered, with who does it. {{OWNER}}'s items first, each complete enough to act on without opening another file.
 4. Technical detail last, and short.
+5. Every file you name is a link with a relative path, so that {{OWNER}} can open it in one click.
 
 ## Memory: where things are written
 
@@ -106,7 +110,7 @@ If a rule refers to a file that does not exist, say so and work with what is the
 |---|---|---|
 | A decision about the project or the harness | `memory/decisions.md` | when it is made, with date, reason and who |
 | What is open, what waits on whom | `NOW.md` | at the end of every session |
-| What was done | `LOG.md`, one dated line or paragraph | at the end of every session |
+| What was done | `LOG.md`, one dated line or paragraph; its line in `NOW.md` goes in the same session | at the end of every session |
 <!-- L2 -->
 | A fact | one section in `knowledge/`, with status label, source and date | after {{OWNER}} approves the change |
 | A trap of this machine or toolchain | `knowledge/traps.md` | when it is measured |

@@ -2,6 +2,43 @@
 
 What changed in each release of this repository, and why. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), so the newest release comes first; release numbers follow [Semantic Versioning](https://semver.org/). The standard carries its own version: release 0.1.0 carries the Project Harness Standard 0.1.
 
+## [0.2.0] - 2026-12-08
+
+Standard 0.2. Everything here comes from moving one large working project to the standard: what the migration needed and did with throwaway scripts, the mistakes that code would have caught and attention did not, and the numbers. The field notes 34 to 47 tell each case.
+
+### Changed in the standard
+
+- B3: when an item is done, its line leaves `NOW.md` in the same session and one line goes to the log. Reason: 343 lines of an old project were marked open; a review with evidence found that only 141 had no later record that closed them.
+- E4 starts at level 1, and the session-start hook comes with level 1. Reason: an entry file grew to 148 KB, week after week, in a project that had no hook.
+- E6: every file a report names is a link with a relative path.
+- F4: in a git repository, each step of a migration ends with a local commit; nothing is pushed unless the owner asks. Reason: the owner took "commit" to mean "upload", and the last snapshot of the project was three months old.
+- F5: after a move, the `.gitignore` patterns that name the old path are changed and checked with `git check-ignore -v`. Reason: after a folder moved into the archive, 122 MB of data and the logs of customers' questions could have been committed.
+- A3: an exception may name rule A1 (an entry file that only one tool reads) and may carry a `review_by` date, after which it is a warning again.
+
+### Added
+
+- `scripts/freeze.py`, `carry_open.py`, `verify_quotes.py`, `move_text.py` and `rotate_log.py`: a migration that loses no line and no open item, and proves it. `move_text.py` executes the map the owner approves, rebases every link and checks that every old line has exactly one place; `carry_open.py` carries every open line into a `BACKLOG.md`; `verify_quotes.py` checks that each verdict of the review quotes its evidence character for character. They generalise the scripts written for one migration.
+- `scripts/trend.py`: which way the sizes go, from one session to the next ("entry file +12.0 KB in 3 weeks"). The session-start hook runs it with `--save`; it keeps one line a day in `history.jsonl`, in the project's `.harness` folder.
+- `check.py --layers`: what Claude Code adds at session start in every settings folder (`CLAUDE_CONFIG_DIR`, `~/.claude`, `~/.claude-*`): the global file, the project's memory, the files hooks print, plugins with hooks, skill descriptions. Names and sizes, never content.
+- `init.py --names claude-classic` (`scripts/names-claude-classic.json`): `CLAUDE.md` as the entry file, `NEXT_STEPS.md`, `PROGRESS.md`, with the choice written as an exception to A1. `--names` also takes the name of a set that comes with the scripts.
+- `templates/TASKS.md` (level 2) and `templates/BACKLOG.md` (the head of the file `carry_open.py` writes).
+- `references/git-for-owners.md`: commit, push and ignore in plain words.
+- `references/migration.md`: the scripts at each step, the review of open items with evidence, `.gitignore` after a move, the walk test in a new process, and the numbers of one migration (about 105,700 tokens read at the start of every session before, about 7,600 after).
+- Field notes 34 to 47.
+
+### Changed in the check
+
+- Finished items in the list of what is open, and open items in the log, are warnings (B3). `TASKS.md` is found and has a budget: 60 lines, 6 KB, 30 ticked items. A `BACKLOG.md` is noted, and is a warning 30 days after its date. A large `.md` file in the root that no role declares is a warning (B2).
+- Keys are looked for in every folder, by name (the list of `survey.py`, plus text files named for keys) and by the shape of a key in small text files; a file that holds one and that git does not ignore fails (F1). The values are never printed.
+- A `.gitignore` pattern with a comment on the same line fails; a pattern whose folder moved elsewhere is a warning (F1, F5).
+- A paragraph of 200 characters or more that stands both in the project and in a file loaded from outside it is a warning (B1).
+- A folder's README that does not name everything in its folder, and a status heading in a README, are warnings (A4, B2).
+- An exception to rule A1 turns its warning into a note; an exception past its `review_by` date is a warning (A3).
+- A word in code in the entry file that names a file in the knowledge or memory folders is noted: a link is one step.
+- In a git repository, system files in no commit and a last commit older than 30 days are noted (F4).
+- A link written inside inline code is an example, not a broken link. Links in `generated_dirs` are counted apart, as a note.
+- `templates/checks/walk-test.md`: run the test after the last change, in a new process; record the kilobytes the agent read.
+
 ## [0.1.0] - 2026-12-08
 
 The first public release.
@@ -30,4 +67,5 @@ The first public release.
 - `README.md`: the example output shows the current report, and the scripts that write files are named as such. `STANDARD.md`: the list of rules the check covers matches the code.
 - Workflow: one job's failure no longer cancels the others, a job stops after 15 minutes, and the actions run on Node.js 24.
 
+[0.2.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.2.0
 [0.1.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.1.0

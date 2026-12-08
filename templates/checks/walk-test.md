@@ -4,8 +4,8 @@ An agent that has never seen this folder must orient, plan a task and report sta
 
 ## How to run it
 
-1. Use an agent with no history of this project: a new session of another model, or a new session or sub-agent of the same one for a quick run. Give it only the folder path, this file and one sample task. It works read-only: it plans the task and does not carry it out. Do not give it earlier test results.
-2. The agent answers every question below and lists, in order, every file it opened.
+1. Run it after the last change, in a new process started in the folder: a new session of another model, or a new conversation or `claude -p "<the questions>"` with the same one. A sub-agent of the session that made the changes may still carry the old entry file it loaded at its start, so its answers prove nothing. Give the agent only the folder path, this file and one sample task. It works read-only: it plans the task and does not carry it out. Do not give it earlier test results.
+2. The agent answers every question below and lists, in order, every file it opened, with the total it read in KB. Compare that total with the `START` line of `checks/check.py`.
 3. Save its answers word for word in `memory/reviews/YYYY-MM-DD-walk-test-<agent>.md`. The person running the test marks each answer right or wrong beside it, with the fix for each failure. Record the model that the agent reports.
 
 ## Sample tasks (pick one)

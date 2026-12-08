@@ -47,6 +47,11 @@ So a harness that keeps its skills in `skills/`, as the one true copy for every 
 
 Hooks exist for one tool. Every rule a hook enforces is also written in a file that every agent reads.
 
+**Settings folders.**
+- Claude Code keeps its global files in `~/.claude/` unless the variable `CLAUDE_CONFIG_DIR` names another folder. Someone with two accounts, for example a personal one and one for an organisation, often has two folders: `~/.claude` and `~/.claude-<name>`, with the variable set for the second.
+- Each folder has its own global `CLAUDE.md`, its own `settings.json` with its own hooks, its own skills and its own memory of each project. A hook in one folder does nothing in a session of the other account: a style that a hook adds to every message must be in both, or the two accounts work under different instructions.
+- `check.py --layers` measures, for each folder it finds (`CLAUDE_CONFIG_DIR`, `~/.claude`, `~/.claude-*`): the global `CLAUDE.md`, the project's memory index, the files that hooks print at session start or with every message, the plugins that have a session-start hook, and the descriptions of the skills. It prints names and sizes, never content, and warns when the folders differ in what they add to every message.
+
 ## Other tools
 
 - Codex and many other tools read `AGENTS.md` directly. Test it.
@@ -60,7 +65,7 @@ The test is one question in a new session of that tool: "Which hard rules apply 
 |---|---|---|
 | The global file says every project must have certain files (a configuration block, a progress file) | The agent starts an onboarding the project does not want, or creates a second home for status | One sentence in the global file: if the project imports an `AGENTS.md`, that file is the configuration; create nothing else |
 | The global file says "back up everything"; the project says `.env` is never uploaded | The wider rule wins by accident | An exception in the global file: secrets are never uploaded, anywhere |
-| A style block is kept in the global file, in a hook that sends it with every message, and copied into each project | Three copies drift | One home: what the hook sends. The others become a pointer or go |
+| A style block is kept in the global file, in a hook that sends it with every message, and copied into each project | Three copies drift. Describing the collision here did not prevent it: an agent copied the block into a project while it migrated it | One home: what the hook sends. The others become a pointer or go. `check.py` warns about a paragraph of 200 characters or more that stands both in the project's entry file and in a file loaded from outside it; with `--layers`, also in the files hooks print |
 | A plugin tells the agent at session start to invoke a skill before any reply | It overrides the owner's rule to ask first, and loads process skills meant for code into a writing project | Turn the plugin off for this project in the project's local settings |
 | The same skill exists in the personal folder, in the account and in the project, all different | The tool runs a version the harness did not mean | One true copy; distinct names for project-only skills; the line in `AGENTS.md` |
 | Procedures used once a month sit in the global file | Every session of every project pays for them | Move each to a skill; leave one line that names the trigger |

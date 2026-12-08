@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Project Harness check, standard 0.1. Read-only: it never changes a file.
+"""Project Harness check, standard 0.2. Read-only: it never changes a file.
 
     python check.py                     all checks, from the project root or any folder below it
     python check.py --root DIR          check another folder
     python check.py --brief             only problems and the summary (for a session-start hook)
     python check.py --strict            warnings fail too
     python check.py --json              the same report as JSON
+    python check.py --layers            also measure what the tool adds at session start: settings folders,
+                                        hooks, plugins, skills, the tool's memory (names and sizes, never content)
     python check.py --referrers PATH    which files mention PATH (run before moving or renaming it)
 
 The project is described by harness.json in its root. A folder without harness.json is audited
@@ -14,23 +16,38 @@ letter case and the choice of -, _ or a space do not matter), so the script can 
 that has never heard of the standard.
 
 What is checked, with the rule of STANDARD.md in brackets:
-  entry      the entry file exists and is inside its budget of lines and KB; few dated statements (A1, A2, B6)
+  entry      the entry file exists and is inside its budget of lines and KB; few dated statements (A1, A2, B6).
+             A word in code that names a file in the knowledge or memory folders is better a link (A4)
   pointers   tool files such as CLAUDE.md import the entry file and hold little else (A1)
-  state      the "now" file and the log are inside their budgets; one of each (B2, B3)
+  exceptions a written exception names its file and, unless it is a budget, its rule (A1 included); one with
+             a "review_by" date that has passed is a warning (A3, G3)
+  state      the "now" file and the log are inside their budgets; one of each (B2, B3). No finished item in
+             "now", no open item in the log (B3). The task list (TASKS.md) holds one task: under its budget,
+             few ticked items. A BACKLOG.md left by a migration is reviewed within 30 days, and goes when empty.
+             A large .md file in the root that no role declares is a warning (B2)
   links      every relative markdown link and @import resolves; letter case matches the disk (A7).
-             A file path in an inline code span (`docs/rules.md`, `docs/rules.md:42`) is looked for from its
-             file's folder upwards; a missing one is a warning, since a mention is not always a link.
+             A link inside inline code is an example, not a link. A file path in an inline code span
+             (`docs/rules.md`, `docs/rules.md:42`) is looked for from its file's folder upwards; a missing one is
+             a warning, since a mention is not always a link.
              Folders and open checklist items ("- [ ]", work still to come) are left alone. A page whose paths
              are examples, such as one that describes another project, is named in "exceptions" in harness.json
              with "rule": "A7" and a reason; its missing paths are then reported as examples (A3).
-             Folders listed as "unprocessed_dirs" in harness.json (a pile not sorted yet) are skipped
+             Folders listed as "unprocessed_dirs" in harness.json (a pile not sorted yet) are skipped. Links in
+             "generated_dirs" (reports that scripts write again on every run) are counted apart, as a note
   work       every task folder has a contract and a verdict with a valid first line (E2)
-  folders    every folder named in "contract_dirs" states its job in a README.md (A5); routers stay short (A4)
-  safety     .env is ignored by git, asked of git itself where it can answer; the keep-out list is ignored
-             and not empty (F1, F3, E5)
+  folders    every folder named in "contract_dirs" states its job in a README.md (A5) that names every file and
+             folder in it (A4); routers stay short (A4). No status heading in a README (B2)
+  safety     .env, wherever it is, and every file that holds a key or is named like one are ignored by git,
+             asked of git itself where it can answer (F1). A .gitignore pattern with a comment on the same
+             line does not work; a pattern whose folder was moved no longer protects it (F1, F5). The keep-out
+             list is ignored and not empty (F3, E5). Keys are found by name and by their shape; their
+             values are never printed
+  history    in a git repository: system files and folder contracts that are in no commit; the age of the last
+             commit (F4)
   start      how many tokens every session reads before its task: the entry file, Claude's own notes, the "now" file;
              and, apart, what Claude Code loads from outside the folder: CLAUDE.md files in the folders above
-             and the global CLAUDE.md (in CLAUDE_CONFIG_DIR, else ~/.claude). See references/layers.md
+             and the global CLAUDE.md (in CLAUDE_CONFIG_DIR, else ~/.claude). See references/layers.md.
+             A paragraph that stands both in the project and in a file loaded from outside it is a warning (B1)
 
 Exit code: 0 no failure; 1 a failure (or a warning with --strict); 2 nothing to check.
 
@@ -41,6 +58,7 @@ MIT License, Copyright (c) 2026 Jake Van Clief. See THIRD_PARTY_NOTICES.md. Stan
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -49,7 +67,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-VERSION = "0.1"
+VERSION = "0.2"
 
 DEFAULTS = {
     "level": 0,
@@ -57,18 +75,25 @@ DEFAULTS = {
     "pointers": ["CLAUDE.md", "GEMINI.md"],
     "now": "NOW.md",
     "log": "LOG.md",
+    "task_list": "TASKS.md",
+    "backlog": "BACKLOG.md",
     "work_dirs": ["work"],
     "task_file": "task.md",
     "verdict_file": "verdict.md",
     "contract_dirs": [],
     "archive_dirs": ["_archive"],
     "unprocessed_dirs": [],
+    "generated_dirs": [],
+    "declared_files": [],
     "keep_out_list": "checks/keep-out.txt",
     "budgets": {
         "entry_lines": 150, "entry_kb": 16,
         "pointer_lines": 40, "pointer_kb": 4,
         "now_lines": 120, "now_kb": 12,
         "log_kb": 40,
+        "task_list_lines": 60, "task_list_kb": 6, "task_list_done": 30,
+        "root_file_kb": 20,
+        "backlog_days": 30,
         "router_lines": 100,
         "dated_statements": 10,
     },
@@ -80,11 +105,15 @@ GUESS = {
     "entry": ["AGENTS.md", "CLAUDE.md", "GEMINI.md"],
     "now": ["NOW.md", "NEXT_STEPS.md", "STATE.md", "TODO.md"],
     "log": ["LOG.md", "PROGRESS.md", "CHANGELOG.md"],
+    "task_list": ["TASKS.md", "TASK.md"],
+    "backlog": ["BACKLOG.md"],
     "work_dirs": ["work", "rabota", "tasks", "article-work", "analysis-work"],
     "task_file": ["task.md", "zadacha.md"],
     "verdict_file": ["verdict.md", "proverka.md"],
     "keep_out_list": ["checks/keep-out.txt", "proverki/keep-out.txt"],
 }
+# Root files that describe a repository rather than steer a session; never "a large file no role declares".
+REPOSITORY_PAGES = re.compile(r"^(readme|changelog|license|licence|contributing|code_of_conduct|security|third_party_notices)\b", re.I)
 
 SKIP_ALWAYS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".pytest_cache", ".mypy_cache"}
 SKIP_GUESSED = {"_archive", "_arhiv", "archive", "history"}
@@ -108,6 +137,36 @@ DATED = re.compile(
     r"|\b\d{1,2} (?:" + MONTHS + r") \d{4}\b"
     r"|(?<![\d.])(?:0[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])(?![\d.])"
 )
+ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+DOT_DATE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b")
+INLINE_CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")
+# "Open" and "done" marks of a checklist line: "- [ ]", "- [x]", and the signs people use for them.
+OPEN_MARK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[ \]|[⬜\U0001f504⏸]")
+DONE_MARK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\]|✅|☑")
+STATUS_HEADING = re.compile(r"^#{1,6}\s.*?(\b(?:status(?! label)|state of play|where it stands|progress)\b"
+                            r"|(?<![\w])(?:състояние|статус|прогрес|напредък)(?![\w]))", re.I)
+
+# Key files by name. SECRET, CODE_SECRET and NOT_SECRET are the lists of survey.py, copied word for word:
+# each script runs alone in a project's checks folder. scripts/selftest.py fails if the copies differ.
+SECRET = re.compile(r"(^\.env($|\.)|\.env$|\.pem$|\.p12$|\.pfx$|\.p8$|\.ppk$|\.jks$|\.keystore$|\.kdbx$|^id_rsa|^id_ed25519|"
+                    r"passw|парол|secret|credential|api[_-]?key|^auth\.json$|^tokens?\.(json|txt)$)", re.I)
+CODE_SECRET = re.compile(r"(^|[_.-])(creds?|credentials?|secrets?|passwords?|tokens?)\.(py|js|ts|json|ya?ml|toml|ini|cfg|conf|php|rb)$", re.I)
+NOT_SECRET = re.compile(r"^(\.env\.(example|sample|template|dist|defaults)|(example|sample)\.env)$", re.I)
+KEY_TEXT_NAME = re.compile(r"(^|[^a-z])(api|keys?|tokens?)([^a-z]|$).*\.txt$", re.I)  # "API-shop.txt", "keys.txt"
+CODE_SUFFIXES = {".py", ".js", ".mjs", ".ts", ".sh", ".ps1", ".rb", ".php", ".go", ".java", ".cs"}
+# The shape of a key inside a text. Written in pieces so that this file does not match itself.
+KEY_SHAPE = re.compile(
+    r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}"
+    r"|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}"
+    r"|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}"
+    r"|" + "-" * 5 + r"BEGIN [A-Z ]*PRIVATE KEY" + "-" * 5 +
+    r"|\bBearer\s+[A-Za-z0-9_\-.=]{20,}"
+    r"|\b(?:client_secret|api[_-]?key|x-auth-token|secret[_-]?key|access[_-]?token|auth[_-]?token|password)"
+    r"[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9_\-./+=]{16,}", re.I)
+PLACEHOLDER = re.compile(r"your|example|sample|placeholder|change.?me|dummy|here|xxx|\.\.\.|<|\{|\*{3}", re.I)
+SCAN_SUFFIXES = {"", ".txt", ".md", ".json", ".ini", ".cfg", ".conf", ".yaml", ".yml", ".toml", ".env", ".properties",
+                 ".py", ".js", ".mjs", ".ts", ".sh", ".ps1", ".bat", ".cmd", ".xml", ".csv"}
+SCAN_LIMIT = 64 * 1024  # files larger than this are data, not notes with a key in them
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -122,6 +181,7 @@ class Report:
         self.brief, self.fails, self.warns = brief, 0, 0
         self.lines: list[tuple[str, str]] = []
         self.start: list[tuple[str, int]] = []  # what every session reads before the task: (file, tokens)
+        self.metrics: dict[str, float] = {}  # sizes and counts that trend.py compares from run to run
 
     def section(self, title: str) -> None:
         self.lines.append(("section", title))
@@ -190,7 +250,7 @@ def load_config(root: Path) -> tuple[dict, bool]:
         config.update(given)
         config["budgets"] = budgets
         return config, False
-    for key in ("entry", "now", "log"):
+    for key in ("entry", "now", "log", "task_list", "backlog"):
         config[key] = next(iter(on_disk(root, GUESS[key])), config[key])
     for key in ("task_file", "verdict_file", "keep_out_list"):
         config[key] = next((name for name in GUESS[key] if (root / name).exists()), config[key])
@@ -239,13 +299,48 @@ def outside_fences(text: str):
 
 def exception_for(config: dict, name: str, rule: str | None = None) -> str | None:
     """The written exception for a file (A3). With rule, only an entry that names that rule;
-    without, an entry for a budget: one that names no rule, or a rule other than A7."""
+    without, an entry for a budget: one that names no rule, or a rule that sets a budget (A2, A4, B3)."""
     for item in config.get("exceptions", []):
         if item.get("file") != name:
             continue
-        if (item.get("rule") == rule) if rule else item.get("rule") != "A7":
-            return f'{item.get("reason", "no reason given")} ({item.get("date", "no date")})'
+        if (item.get("rule") == rule) if rule else item.get("rule") in (None, "A2", "A4", "B3"):
+            review = f', review by {item["review_by"]}' if item.get("review_by") else ""
+            return f'{item.get("reason", "no reason given")} ({item.get("date", "no date")}{review})'
     return None
+
+
+def parse_date(text: str) -> datetime.date | None:
+    """The first date in text, written 2026-12-08 or 8.12.2026."""
+    for pattern, order in ((ISO_DATE, (1, 2, 3)), (DOT_DATE, (3, 2, 1))):
+        for m in pattern.finditer(text):
+            try:
+                return datetime.date(*(int(m.group(i)) for i in order))
+            except ValueError:
+                continue
+    return None
+
+
+def check_exceptions(config: dict, report: Report, today: datetime.date) -> None:
+    """A written exception may carry a date for its review. Past that date it is a warning (A3, G3)."""
+    rows = [item for item in config.get("exceptions", []) if "review_by" in item]
+    if not rows:
+        return
+    report.section("EXCEPTIONS")
+    upcoming = []
+    for item in rows:
+        what = f'{item.get("file", "?")}' + (f' ({item["rule"]})' if item.get("rule") else "")
+        when = parse_date(str(item["review_by"]))
+        if when is None:
+            report.warn(f'the exception for {what} has a review date that is not a date: "{item["review_by"]}" (A3)')
+        elif when < today:
+            report.warn(f"the exception for {what} was to be reviewed by {when.isoformat()}: keep it with a new date, "
+                        f"change it or remove it (A3, G3)")
+        else:
+            upcoming.append((when, what))
+    if upcoming:
+        when, what = min(upcoming)
+        report.note(f"{len(upcoming)} written exception{'' if len(upcoming) == 1 else 's'} with a review date; "
+                    f"the next is {what}, by {when.isoformat()}")
 
 
 def over(report: Report, config: dict, name: str, message: str, hard: bool) -> None:
@@ -256,6 +351,38 @@ def over(report: Report, config: dict, name: str, message: str, hard: bool) -> N
         report.fail(message)
     else:
         report.warn(message)
+
+
+def code_words_naming_files(root: Path, config: dict, text: str) -> list[tuple[str, str]]:
+    """Words in inline code in the entry file, such as `store-pages`, that name a file in the knowledge,
+    memory or guides folders while the line carries no link to it. A rule in force that ends with a link
+    to its history is one step from it; a word in code is a search."""
+    folders = {"knowledge", "memory", "guides", *config["contract_dirs"]} - set(config["work_dirs"])
+    names: dict[str, set[str]] = {}
+    for name in sorted(folders):
+        base = root / name
+        if not base.is_dir():
+            continue
+        for f in walk(base, SKIP_ALWAYS | {"_templates", "sources"}):
+            if f.suffix.lower() != ".md" or f.name.lower() == "readme.md":
+                continue
+            rel = f.relative_to(root).as_posix()
+            for key in (f.stem.lower(), f.name.lower()):
+                names.setdefault(key, set()).add(rel)
+    found, seen = [], set()
+    for line in outside_fences(text):
+        targets = [m.group(1) for m in LINK.finditer(line)]
+        for m in CODE_SPAN.finditer(line):
+            word = m.group(1)
+            key = word.lower()
+            if "/" in word or len(word) < 3 or key in seen or len(names.get(key, ())) != 1:
+                continue
+            target = next(iter(names[key]))
+            if any(t.split("#")[0].endswith(Path(target).name) for t in targets):
+                continue
+            seen.add(key)
+            found.append((word, target))
+    return found
 
 
 def imports_entry(text: str, entry: str) -> bool:
@@ -277,6 +404,7 @@ def check_entry(root: Path, config: dict, report: Report) -> bool:
     text = read(path)
     lines, kb, cost = measure(text)
     report.start.append((entry, cost))
+    report.metrics["entry_kb"] = round(kb, 1)
     limit = f'budget {budgets["entry_lines"]} lines, {budgets["entry_kb"]} KB'
     if lines > budgets["entry_lines"] or kb > budgets["entry_kb"]:
         over(report, config, entry, f"{entry}: {size(text)}; over the {limit} (A2)", hard=True)
@@ -288,8 +416,18 @@ def check_entry(root: Path, config: dict, report: Report) -> bool:
              f"{entry}: {dated} dates in the text. Decisions and history belong in the decisions file and the log, "
              f"with only the current rule here (A2, B6)", hard=False)
     if entry != "AGENTS.md":
-        report.warn(f"the entry file is {entry}, so only one tool reads the rules. "
-                    f"Move them to AGENTS.md and leave a pointer here (A1)")
+        message = f"the entry file is {entry}, so only one tool reads the rules"
+        excused = exception_for(config, entry, "A1")
+        if excused:
+            report.note(f"{message}. Written exception: {excused}")
+        else:
+            report.warn(f"{message}. Move them to AGENTS.md and leave a pointer here, or write the choice down as an "
+                        f'exception with "rule": "A1" in harness.json (A1, A3)')
+    unlinked = code_words_naming_files(root, config, text)
+    for word, target in unlinked[:10]:
+        report.note(f"`{word}` in {entry} names {target}: a link opens it in one step (A4)")
+    if len(unlinked) > 10:
+        report.note(f"... and {len(unlinked) - 10} more words in code that name a file")
 
     report.section("POINTERS")
     for name in config["pointers"]:
@@ -318,7 +456,12 @@ def check_entry(root: Path, config: dict, report: Report) -> bool:
     return True
 
 
-def check_state(root: Path, config: dict, guessed: bool, report: Report) -> None:
+def marked(text: str, mark: re.Pattern) -> int:
+    """How many lines outside code blocks carry the mark."""
+    return sum(1 for line in outside_fences(text) if mark.search(line))
+
+
+def check_state(root: Path, config: dict, guessed: bool, report: Report, today: datetime.date) -> None:
     budgets = config["budgets"]
     report.section("STATE")
     now, log = root / config["now"], root / config["log"]
@@ -326,23 +469,35 @@ def check_state(root: Path, config: dict, guessed: bool, report: Report) -> None
         text = read(now)
         lines, kb, cost = measure(text)
         report.start.append((config["now"], cost))
+        report.metrics["now_kb"] = round(kb, 1)
         if lines > budgets["now_lines"] or kb > budgets["now_kb"]:
             over(report, config, config["now"],
                  f"{config['now']}: {size(text)}; over the budget of {budgets['now_lines']} lines, {budgets['now_kb']} KB. "
                  f"Keep what is open; move the rest to the log or the archive (B3)", hard=False)
         else:
             report.ok(f"{config['now']}: {size(text)}")
+        done = marked(text, DONE_MARK)
+        if done:
+            report.warn(f"{config['now']}: {done} finished item{'' if done == 1 else 's'} in the list of what is open. "
+                        f"Take each line out and put one line in {config['log']}, in the same session (B3)")
     elif config["level"] or guessed:
         report.warn(f"no file for what is open now ({config['now']}) (B2)")
     if log.is_file():
         text = read(log)
         _, kb, _ = measure(text)
+        report.metrics["log_kb"] = round(kb, 1)
         if kb > budgets["log_kb"]:
             over(report, config, config["log"],
-                 f"{config['log']}: {size(text)}; over {budgets['log_kb']} KB. Move the older months to the archive, verbatim (B3)",
-                 hard=False)
+                 f"{config['log']}: {size(text)}; over {budgets['log_kb']} KB. Move the older months to the archive, verbatim "
+                 f"(scripts/rotate_log.py) (B3)", hard=False)
         else:
             report.ok(f"{config['log']}: {size(text)}")
+        still = marked(text, OPEN_MARK)
+        if still:
+            report.warn(f"{config['log']}: {still} line{'' if still == 1 else 's'} marked open in the log. An open item lives in "
+                        f"{config['now']}; when it is done, its line there goes and the log gets one line (B3)")
+    check_task_list(root, config, report)
+    check_backlog(root, config, report, today)
     for key in ("now", "log"):
         present = on_disk(root, GUESS[key])
         if len(present) > 1:
@@ -350,6 +505,62 @@ def check_state(root: Path, config: dict, guessed: bool, report: Report) -> None
     plans = sorted(p.name for p in root.glob("PLAN*.md"))
     if len(plans) > 2:
         report.warn(f"{len(plans)} plan files in the root ({', '.join(plans)}): archive the finished ones and say in the entry file which one wins (B2)")
+    roles = {config["entry"], *config["pointers"], config["now"], config["log"], config["task_list"], config["backlog"],
+             *config["declared_files"]}
+    roles = {same_name(name) for name in roles}
+    limit = budgets["root_file_kb"]
+    for name in sorted(os.listdir(root)):
+        path = root / name
+        if not name.lower().endswith(".md") or not path.is_file() or same_name(name) in roles or REPOSITORY_PAGES.match(name):
+            continue
+        kb = path.stat().st_size / 1024
+        if kb > limit:
+            over(report, config, name,
+                 f"{name}: {kb:.0f} KB in the root, and no role declares it. Does a session read it at the start? "
+                 f"Archive it, split it, or name it in harness.json under \"declared_files\" (B2)", hard=False)
+
+
+def check_task_list(root: Path, config: dict, report: Report) -> None:
+    """The task list holds the steps of the one long task in progress (B3). A finished task leaves it."""
+    path = root / config["task_list"]
+    if not path.is_file():
+        return
+    budgets, name = config["budgets"], config["task_list"]
+    text = read(path)
+    lines, kb, _ = measure(text)
+    done = marked(text, DONE_MARK)
+    if lines > budgets["task_list_lines"] or kb > budgets["task_list_kb"]:
+        over(report, config, name, f"{name}: {size(text)}; over the budget of {budgets['task_list_lines']} lines, "
+             f"{budgets['task_list_kb']} KB. It holds one task: archive the finished ones (B3)", hard=False)
+    elif done > budgets["task_list_done"]:
+        report.warn(f"{name}: {done} ticked items. A new task replaces the list: archive the finished task (B3)")
+    else:
+        report.ok(f"{name}: {size(text)}, {done} ticked")
+
+
+def check_backlog(root: Path, config: dict, report: Report, today: datetime.date) -> None:
+    """A BACKLOG.md is a step of a migration, not a role: every item carried over and not yet reviewed.
+    It goes when it is empty (references/migration.md, step 5)."""
+    path = root / config["backlog"]
+    if not path.is_file():
+        return
+    name, text = config["backlog"], read(path)
+    items = sum(1 for line in outside_fences(text) if OPEN_ITEM.match(line))
+    heading = next((line for line in text.splitlines() if line.startswith("#")), "")
+    since = parse_date(heading) or parse_date("\n".join(text.splitlines()[:5]))
+    if not items:
+        report.warn(f"{name} has no item left to review: archive it, as its end condition says (B3)")
+        return
+    if since is None:
+        report.warn(f"{name}: {items} items not reviewed, and no date in its title to tell since when (B3)")
+        return
+    days = (today - since).days
+    message = f"{name}: {items} items left of those carried over on {since.isoformat()}"
+    if days > config["budgets"]["backlog_days"]:
+        report.warn(f"{message}, {days} days ago. Finish the review: what is still wanted to {config['now']}, "
+                    f"the rest out with one line in {config['log']}, then archive the file (B3)")
+    else:
+        report.note(f"{message}. It goes when it is empty (references/migration.md, step 5)")
 
 
 def walk(root: Path, skip: set[str]):
@@ -441,6 +652,8 @@ def check_links(root: Path, config: dict, report: Report) -> None:
                     + ", ".join(config["unprocessed_dirs"]))
     broken, case, checked = [], [], 0
     missing, spans, top = [], 0, repo_chain(root)[-1]
+    generated = [root / name for name in config["generated_dirs"]]
+    in_generated: list[str] = []
 
     def link(source: Path, target: str) -> None:
         nonlocal checked
@@ -448,23 +661,28 @@ def check_links(root: Path, config: dict, report: Report) -> None:
             return
         if target.isdigit() or target.lower() in PLACEHOLDERS:  # a footnote number or "[text](url)" in an example
             return
-        checked += 1
         path = source.parent / urllib.parse.unquote(target.split("#")[0])
         rel = source.relative_to(root).as_posix()
+        if any(folder in source.parents for folder in generated):
+            if not path.exists():
+                in_generated.append(f"{rel}: {target}")
+            return
+        checked += 1
         if not path.exists():
             broken.append(f"{rel}: {target}")
         elif case_differs(root, path):
             case.append(f"{rel}: {target}")
 
     for f in files:
+        made = any(folder in f.parents for folder in generated)
         for line in outside_fences(read(f)):
             found = IMPORT.match(line.strip())
             if found and found.group(1).endswith(".md"):
                 link(f, found.group(1).replace("\\ ", " "))
-            for m in LINK.finditer(line):
+            for m in LINK.finditer(INLINE_CODE.sub("", line)):  # a link written inside inline code is an example
                 target = m.group(1)
                 link(f, target[1:-1] if target.startswith("<") else target)
-            for m in CODE_SPAN.finditer("" if OPEN_ITEM.match(line) else line):
+            for m in CODE_SPAN.finditer("" if OPEN_ITEM.match(line) or made else line):
                 target = code_path(m.group(1))
                 if target:
                     spans += 1
@@ -477,6 +695,10 @@ def check_links(root: Path, config: dict, report: Report) -> None:
         excused = [item for item in missing if exception_for(config, item.split(": ", 1)[0], "A7")]
         missing = [item for item in missing if item not in excused]
 
+    report.metrics["broken_links"] = len(broken)
+    if in_generated:
+        report.note(f"{len(in_generated)} broken links in folders that scripts write again on every run "
+                    f"({', '.join(config['generated_dirs'])}): not counted, since the next run replaces them")
     summary = f"{checked} link{'' if checked == 1 else 's'} in {len(files)} files"
     if not checked and not spans:
         report.note(f"no links and no paths in code in {len(files)} files: nothing was checked (E5)")
@@ -538,22 +760,55 @@ def check_work(root: Path, config: dict, report: Report) -> None:
                     f"add them when work on a folder resumes")
 
 
+def status_headings(text: str) -> list[str]:
+    """Headings that announce a status or a date: a README describes, and status lives in one place (B2)."""
+    return [line.strip() for line in outside_fences(text)
+            if line.startswith("#") and (STATUS_HEADING.match(line) or DATED.search(line))]
+
+
+def orphans(folder: Path, text: str, skip: set[str]) -> list[str]:
+    """Files and folders directly in folder that its README never names."""
+    lowered = text.lower()
+    left = []
+    for entry in sorted(os.listdir(folder)):
+        if entry.lower() == "readme.md" or entry.startswith(".") or entry in skip:
+            continue
+        if entry.lower() not in lowered and urllib.parse.quote(entry).lower() not in lowered:
+            left.append(entry + ("/" if (folder / entry).is_dir() else ""))
+    return left
+
+
 def check_folders(root: Path, config: dict, report: Report) -> None:
     names = [name for name in config["contract_dirs"] if (root / name).is_dir()]
-    if not names:
-        return
     report.section("FOLDERS")
+    readme = root / "README.md"
+    if readme.is_file():
+        for heading in status_headings(read(readme))[:3]:
+            report.warn(f'README.md has a status heading, "{heading[:70]}". A description that carries a status drifts: '
+                        f"move it to {config['now']} or the log, and leave a pointer (B2)")
     limit = config["budgets"]["router_lines"]
+    # Folders whose content is meant to be unlisted: one folder per task, an unsorted pile, generated reports.
+    open_ended = {*config["work_dirs"], *config["unprocessed_dirs"], *config["generated_dirs"], *config.get("internal_dirs", [])}
     for name in names:
         readme = root / name / "README.md"
         if not readme.is_file():
             report.warn(f"{name}/ has no README.md that states its job (A5)")
             continue
-        lines = len(read(readme).splitlines())
+        text = read(readme)
+        lines = len(text.splitlines())
         if lines > limit:
             over(report, config, f"{name}/README.md", f"{name}/README.md: {lines} lines; a router stays under {limit} (A4)", hard=False)
         else:
             report.ok(f"{name}/README.md: {lines} lines")
+        for heading in status_headings(text)[:2]:
+            report.warn(f'{name}/README.md has a status heading, "{heading[:70]}" (B2)')
+        if name in open_ended:
+            continue
+        skip = {Path(d).name for d in (*config["archive_dirs"], *open_ended) if Path(d).parent.as_posix() == name}
+        left = orphans(root / name, text, skip)
+        if left:
+            report.warn(f"{name}/README.md does not name {len(left)} of what is in its folder: {', '.join(left[:8])}"
+                        f"{' ...' if len(left) > 8 else ''}. Nobody will find what the router does not list (A4)")
 
 
 def git_ignored(root: Path, paths: list[str]) -> set[str] | None:
@@ -578,11 +833,105 @@ def gitignore_lines(root: Path) -> list[str] | None:
     return [line.strip() for f in files for line in read(f).splitlines()] if files else None
 
 
+def is_env(name: str) -> bool:
+    return not NOT_SECRET.match(name) and (name == ".env" or name.startswith(".env.") or name.endswith(".env"))
+
+
+def key_by_name(path: Path, size: int) -> bool:
+    """A file whose name says that it holds a key; the rule of survey.py, plus text files named for keys."""
+    name = path.name
+    if NOT_SECRET.match(name) or is_env(name):
+        return False
+    if CODE_SECRET.search(name) or (name.lower().endswith(".key") and size < 16 * 1024) or KEY_TEXT_NAME.search(name):
+        return True
+    return bool(SECRET.search(name)) and path.suffix.lower() not in CODE_SUFFIXES | {".md", ".html"}
+
+
+def find_keys(root: Path, config: dict) -> tuple[list[str], list[str], list[str]]:
+    """Files under root, in every folder: .env files; files named like keys; files whose text holds the shape of a key.
+    Content is read only from small text files, and never printed."""
+    env, named, shaped = [], [], []
+    quiet = {root / name for name in (*config["generated_dirs"], *config["unprocessed_dirs"])}
+    for f in walk(root, SKIP_ALWAYS):
+        rel = f.relative_to(root).as_posix()
+        try:
+            size_bytes = f.stat().st_size
+        except OSError:
+            continue
+        if is_env(f.name):
+            env.append(rel)
+            continue
+        if key_by_name(f, size_bytes):
+            named.append(rel)
+            continue
+        if (f.suffix.lower() in SCAN_SUFFIXES and size_bytes <= SCAN_LIMIT and not NOT_SECRET.match(f.name)
+                and not any(folder in f.parents for folder in quiet)):
+            try:
+                if any(not PLACEHOLDER.search(m.group(0)) for m in KEY_SHAPE.finditer(read(f))):
+                    shaped.append(rel)
+            except OSError:
+                continue
+    return env, named, shaped
+
+
+def check_gitignores(root: Path, report: Report) -> None:
+    """Two ways a .gitignore pattern stops working without a sign: a comment on the same line,
+    and a folder that moved away from the path the pattern names (F1, F5)."""
+    files = [folder / ".gitignore" for folder in repo_chain(root)[1:] if (folder / ".gitignore").is_file()]
+    files += [f for f in walk(root, SKIP_ALWAYS) if f.name == ".gitignore"]
+    commented, moved_from = [], []
+    for f in files:
+        for number, line in enumerate(read(f).splitlines(), 1):
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            where = os.path.relpath(f, root).replace("\\", "/")
+            if re.search(r"(?<!\\)\s#", s):
+                commented.append(f"{where}:{number}  {s[:60]}")
+                continue
+            body = s.strip("/")
+            if (s.startswith("!") or "/" not in body or re.search(r"[*?\[\]]", body)
+                    or root not in (f.parent, *f.parent.parents)):
+                continue
+            if not (f.parent / body).exists():
+                moved_from.append((f.parent, body, f"{where}:{number}"))
+    if commented:
+        report.fail(f"{len(commented)} .gitignore line{'' if len(commented) == 1 else 's'} with a comment after the pattern. "
+                    f"Git reads the comment as part of the pattern, which then matches nothing. Put the comment on its own line (F1)")
+        for item in commented[:10]:
+            report.note(f"comment on the line  {item}")
+    if not moved_from:
+        return
+    tails: dict[str, list[str]] = {}
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_ALWAYS]
+        rel = Path(folder).relative_to(root).as_posix()
+        for entry in (*dirs, *names):
+            path = f"{rel}/{entry}" if rel != "." else entry
+            tails.setdefault(entry.lower(), []).append(path)
+    found = []
+    for base, body, where in moved_from:
+        prefix = Path(os.path.relpath(base, root)).as_posix()
+        own = f"{prefix}/{body}" if prefix != "." else body
+        last = body.split("/")[-1].lower()
+        for path in tails.get(last, []):
+            if path.lower().endswith("/" + body.lower()) and path.lower() != own.lower():
+                found.append((path, body, where))
+    if not found:
+        return
+    ignored = git_ignored(root, [path for path, _, _ in found])
+    for path, body, where in found:
+        if ignored is not None and path in ignored:
+            continue
+        report.warn(f"{where} ignores {body}, which is not there; {path} is, and git "
+                    f"{'does not ignore it' if ignored is not None else 'may not ignore it'}. The folder was moved: "
+                    f"change the pattern and confirm with git check-ignore -v (F5)")
+
+
 def check_safety(root: Path, config: dict, report: Report) -> None:
     report.section("SAFETY")
-    ignore = root / ".gitignore"
-    patterns = [line.strip() for line in read(ignore).splitlines()] if ignore.is_file() else []
-    env = [p.relative_to(root).as_posix() for p in (root / ".env", *root.glob("*/.env")) if p.is_file()]
+    check_gitignores(root, report)
+    env, named, shaped = find_keys(root, config)
     if env:
         ignored = git_ignored(root, env)
         lines = gitignore_lines(root) if ignored is None else []
@@ -599,6 +948,27 @@ def check_safety(root: Path, config: dict, report: Report) -> None:
             report.fail(f"{', '.join(env)} present and .gitignore does not list .env (F1)")
         else:
             report.ok(".env is ignored by git")
+    others = sorted(set(named) | set(shaped))
+    if others:
+        ignored = git_ignored(root, others)
+        if ignored is None:
+            for rel in others[:20]:
+                why = "holds what looks like a key" if rel in shaped else "is named like a key file"
+                (report.warn if rel in shaped else report.note)(
+                    f"{rel} {why}. Never upload it; list it in .gitignore before the folder becomes a git repository (F1)")
+        else:
+            left = [rel for rel in others if rel not in ignored]
+            for rel in left[:20]:
+                if rel in shaped:
+                    report.fail(f"{rel} holds what looks like a key, and git does not ignore it. List it in .gitignore; "
+                                f"if it was ever committed, take it out of git and change the key (F1)")
+                else:
+                    report.warn(f"{rel} is named like a key file, and git does not ignore it (F1)")
+            if len(others) > len(left):
+                report.ok(f"{len(others) - len(left)} other file{'' if len(others) - len(left) == 1 else 's'} that hold "
+                          f"or look like keys {'is' if len(others) - len(left) == 1 else 'are'} ignored by git")
+        if len(others) > 20:
+            report.note(f"... and more: {len(others)} files in all")
     keep = root / config["keep_out_list"]
     if keep.is_file():
         phrases = [line for line in read(keep).splitlines() if line.strip() and not line.strip().startswith("#")]
@@ -621,14 +991,14 @@ def check_safety(root: Path, config: dict, report: Report) -> None:
             report.ok(f"{listed}: {len(phrases)} phrases, ignored by git" if ignored is not None else f"{listed}: {len(phrases)} phrases")
     elif config["level"] >= 3:
         report.warn(f"no keep-out list at {config['keep_out_list']} (F3)")
-    if not env and not keep.is_file() and config["level"] < 3:
-        report.ok("no .env and no keep-out list to protect")
+    if not env and not others and not keep.is_file() and config["level"] < 3:
+        report.ok("no .env, no key files and no keep-out list to protect")
 
 
-def inherited(root: Path) -> list[tuple[str, int]]:
+def inherited(root: Path) -> tuple[list[tuple[str, int]], list[tuple[str, str]]]:
     """What Claude Code loads at session start from outside the project, with a rough token count:
     the CLAUDE.md files of every folder above it (its AGENTS.md files, when no CLAUDE.md is in the
-    folder or above), and the global CLAUDE.md. See references/layers.md."""
+    folder or above), and the global CLAUDE.md. See references/layers.md. Also returns the texts."""
     above = list(root.parents)
     found = [folder / name for folder in above for name in CLAUDE_FILES if (folder / name).is_file()]
     if not found and not any((root / name).is_file() for name in CLAUDE_FILES):
@@ -649,13 +1019,212 @@ def inherited(root: Path) -> list[tuple[str, int]]:
             names.append("~/" + user.relative_to(Path.home()).as_posix())
         except ValueError:
             names.append(user.as_posix())
-    rows = []
+    rows, texts = [], []
     for path, name in zip(found, names):
         try:
-            rows.append((name, measure(read(path))[2]))
+            text = read(path)
         except OSError:
             continue
+        rows.append((name, measure(text)[2]))
+        texts.append((name, text))
+    return rows, texts
+
+
+def git_lines(root: Path, *args: str) -> list[str] | None:
+    """The output of a git command in root, split on NUL or newlines. None when git cannot answer."""
+    try:
+        done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    out = done.stdout.decode("utf-8", "replace")
+    return [part for part in re.split(r"[\0\n]", out) if part]
+
+
+def check_history(root: Path, config: dict, report: Report, today: datetime.date) -> None:
+    """In a git repository: which system files and folder contracts are in no commit, and how old the last
+    commit is. A commit is a snapshot kept on this computer; it uploads nothing (F4, references/git-for-owners.md)."""
+    if git_lines(root, "rev-parse", "--is-inside-work-tree") != ["true"]:
+        return
+    report.section("HISTORY")
+    names = [config["entry"], *config["pointers"], config["now"], config["log"], config["task_list"], "harness.json",
+             "memory/decisions.md"]
+    wanted = [name for name in names if (root / name).is_file()]
+    for folder in config["contract_dirs"]:
+        if (root / folder).is_dir() and folder not in {*config["work_dirs"], *config.get("internal_dirs", [])}:
+            wanted += [f.relative_to(root).as_posix() for f in walk(root / folder, SKIP_ALWAYS)]
+    tracked = set(git_lines(root, "ls-files", "-z", "--", ".") or [])
+    ignored = git_ignored(root, wanted) or set()
+    loose = [name for name in dict.fromkeys(wanted) if name not in tracked and name not in ignored]
+    if loose:
+        report.note(f"{len(loose)} system file{'' if len(loose) == 1 else 's'} in no commit: {', '.join(loose[:6])}"
+                    f"{' ...' if len(loose) > 6 else ''}. Without a commit there is no earlier version to go back to. "
+                    f"A commit stays on this computer; only a push uploads (F4)")
+    last = git_lines(root, "log", "-1", "--format=%cs")
+    if not last:
+        report.note("the repository has no commit yet (F4)")
+        return
+    when = parse_date(last[0])
+    days = (today - when).days if when else 0
+    if days > 30:
+        report.note(f"the last commit is from {when.isoformat()}, {days} days ago: work since then has no snapshot (F4)")
+    elif not loose:
+        report.ok(f"every system file is in a commit; the last is from {last[0]}")
+
+
+def paragraphs(text: str) -> list[tuple[int, str]]:
+    """Paragraphs of at least 200 characters, with the line they start on and their spaces made even."""
+    found, block, start = [], [], 0
+    for number, line in enumerate(text.splitlines() + [""], 1):
+        if line.strip():
+            if not block:
+                start = number
+            block.append(line.strip())
+        elif block:
+            joined = re.sub(r"\s+", " ", " ".join(block))
+            if len(joined) >= 200:
+                found.append((start, joined))
+            block = []
+    return found
+
+
+def shared_paragraphs(ours: list[tuple[str, str]], theirs: list[tuple[str, str]]) -> list[str]:
+    """Paragraphs that stand both in a project file and in a file loaded from outside the project."""
+    seen: dict[str, str] = {}
+    for name, text in theirs:
+        for start, para in paragraphs(text):
+            seen.setdefault(para, f"{name}:{start}")
+    return [f"{name}:{start} and {seen[para]}" for name, text in ours for start, para in paragraphs(text) if para in seen]
+
+
+def config_dirs() -> list[Path]:
+    """The folders where Claude Code keeps its settings: CLAUDE_CONFIG_DIR, ~/.claude and ~/.claude-* (a second account)."""
+    found = []
+    given = os.environ.get("CLAUDE_CONFIG_DIR")
+    if given and Path(given).is_dir():
+        found.append(Path(given))
+    home = Path.home()
+    try:
+        found += sorted(p for p in home.iterdir() if p.is_dir() and (p.name == ".claude" or p.name.startswith(".claude-")))
+    except OSError:
+        pass
+    unique = []
+    for path in found:
+        if path.resolve() not in {p.resolve() for p in unique}:
+            unique.append(path)
+    return unique
+
+
+def hook_files(settings: Path, events: tuple[str, ...]) -> list[tuple[str, str]]:
+    """(event, command) for the hooks of a settings file on the given events."""
+    try:
+        data = json.loads(read(settings))
+    except (OSError, ValueError):
+        return []
+    rows = []
+    for event in events:
+        for group in (data.get("hooks") or {}).get(event, []) or []:
+            for hook in group.get("hooks", []) or []:
+                if hook.get("type") == "command" and hook.get("command"):
+                    rows.append((event, hook["command"]))
     return rows
+
+
+def printed_file(command: str, base: Path) -> Path | None:
+    """The text file a hook command prints, when the command names one that exists: `cat ~/style.md`."""
+    for token in re.findall(r"[\"']([^\"']+\.(?:md|txt))[\"']|(\S+\.(?:md|txt))\b", command):
+        raw = next(t for t in token if t)
+        raw = raw.replace("$HOME", str(Path.home())).replace("${HOME}", str(Path.home()))
+        raw = raw.replace("$CLAUDE_PROJECT_DIR", str(base)).replace("${CLAUDE_PROJECT_DIR}", str(base))
+        path = Path(os.path.expanduser(raw))
+        if not path.is_absolute():
+            path = base / path
+        if path.is_file():
+            return path
+    return None
+
+
+def label(path: Path) -> str:
+    try:
+        return "~/" + path.relative_to(Path.home()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def measure_hooks(settings: Path, name: str, root: Path, rows: list, texts: list, per_message: dict, report: Report) -> int:
+    """Measure the files that the hooks of one settings file print. Returns how many hook commands print
+    something that cannot be measured without running them."""
+    if not settings.is_file():
+        return 0
+    unmeasured = 0
+    for event, command in hook_files(settings, ("SessionStart", "UserPromptSubmit")):
+        printed = printed_file(command, root)
+        if printed is None:
+            unmeasured += "check.py" not in command  # the harness check prints its brief report, which is short
+            continue
+        text = read(printed)
+        cost = measure(text)[2]
+        texts.append((label(printed), text))
+        if event == "UserPromptSubmit":
+            per_message[name] = per_message.get(name, 0) + cost
+            report.note(f"{label(settings)}: a hook adds {label(printed)} to every message, about {cost:,} tokens")
+        else:
+            rows.append((f"{label(printed)} (printed by a hook at session start)", cost))
+    return unmeasured
+
+
+def layers(root: Path, report: Report) -> tuple[list[tuple[str, int]], list[tuple[str, str]]]:
+    """What Claude Code adds at session start beside the project's files, by settings folder: the global
+    CLAUDE.md, the project's memory index, the text of hooks that print a file, plugins with hooks and the
+    descriptions of skills. Names and sizes only. Returns the rows of START and the texts read, for the
+    duplicate check."""
+    report.section("LAYERS")
+    rows, texts = [], []
+    dirs = config_dirs()
+    if not dirs:
+        report.note("no Claude Code settings folder found (CLAUDE_CONFIG_DIR, ~/.claude, ~/.claude-*)")
+    per_message: dict[str, int] = {}
+    encoded = re.sub(r"[^A-Za-z0-9]", "-", str(root))
+    for folder in dirs:
+        name = label(folder)
+        report.note(f"settings folder {name}")
+        memory = folder / "projects" / encoded / "memory" / "MEMORY.md"
+        if not memory.is_file() and (folder / "projects").is_dir():
+            match = [p for p in (folder / "projects").iterdir() if p.name.lower() == encoded.lower()]
+            memory = match[0] / "memory" / "MEMORY.md" if match else memory
+        if memory.is_file():
+            text = read(memory)
+            rows.append((f"{name} memory index of this project", measure(text)[2]))
+            texts.append((label(memory), text))
+        counted = measure_hooks(folder / "settings.json", name, root, rows, texts, per_message, report)
+        if counted:
+            report.note(f"{name}/settings.json: {counted} hook command{'' if counted == 1 else 's'} at session start or on "
+                        f"every message whose output cannot be measured without running {'it' if counted == 1 else 'them'}")
+        plugins = sorted({p.parent.parent.name for p in (folder / "plugins").glob("**/hooks/hooks.json")
+                          if "SessionStart" in read(p)}) if (folder / "plugins").is_dir() else []
+        if plugins:
+            report.note(f"{name}: plugins with a session-start hook: {', '.join(plugins[:10])}")
+        skills = list((folder / "skills").glob("*/SKILL.md")) if (folder / "skills").is_dir() else []
+        if skills:
+            cost = 0
+            for skill in skills:
+                head = read(skill)[:4000]
+                found = re.search(r"^description:\s*(.+?)(?=^\w[\w-]*:|^---)", head, re.M | re.S)
+                cost += measure(found.group(1)[:1536] if found else "")[2]
+            rows.append((f"{name} descriptions of {len(skills)} personal skills", cost))
+    for settings_file in (root / ".claude" / "settings.json", root / ".claude" / "settings.local.json"):
+        measure_hooks(settings_file, "this project", root, rows, texts, per_message, report)
+    local = list((root / ".claude" / "skills").glob("*/SKILL.md"))
+    if local:
+        report.note(f"{len(local)} project skills in .claude/skills/: their descriptions load every session")
+    if len(dirs) > 1 and len(set(per_message.get(label(d), 0) for d in dirs)) > 1:
+        report.warn("the settings folders differ in what they add to every message: "
+                    + ", ".join(f"{label(d)} {per_message.get(label(d), 0):,} tokens" for d in dirs)
+                    + ". A session started with one account gets other instructions than with the other (B1)")
+    for name, cost in per_message.items():
+        rows.append((f"{name}: text a hook adds to every message", cost))
+    return rows, texts
 
 
 def referrers(root: Path, target: str) -> None:
@@ -689,8 +1258,11 @@ def main() -> int:
     parser.add_argument("--brief", action="store_true", help="only problems and the summary")
     parser.add_argument("--strict", action="store_true", help="warnings fail too")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
+    parser.add_argument("--layers", action="store_true",
+                        help="also measure what Claude Code adds at session start: settings folders, hooks, plugins, skills, memory")
     parser.add_argument("--referrers", metavar="PATH", help="list the files that mention PATH, then stop")
     args = parser.parse_args()
+    today = datetime.date.today()
 
     root = (args.root or find_root(Path.cwd())).absolute()
     if args.referrers:
@@ -713,20 +1285,37 @@ def main() -> int:
         report.print()
         print("\nNothing else was checked: there is no entry file.")
         return 2
-    check_state(root, config, guessed, report)
+    check_exceptions(config, report, today)
+    check_state(root, config, guessed, report, today)
     check_links(root, config, report)
     check_work(root, config, report)
     check_folders(root, config, report)
     check_safety(root, config, report)
-    failed = report.fails or (args.strict and report.warns)
+    check_history(root, config, report, today)
     total = sum(cost for _, cost in report.start)
-    above = inherited(root)
+    above, outside = inherited(root)
+    extra: list[tuple[str, int]] = []
+    if args.layers:
+        extra, more = layers(root, report)
+        outside += more
+    ours = [(name, read(root / name)) for name in (config["entry"], *config["pointers"]) if (root / name).is_file()]
+    shared = shared_paragraphs(ours, outside)
+    if shared:
+        report.section("LAYERS" if not args.layers else "LAYERS, ONE HOME")
+        for pair in shared[:10]:
+            report.warn(f"the same paragraph stands in {pair}. One home: keep it in one layer and let the other point "
+                        f"to it, or drop it (B1, references/layers.md)")
+    failed = report.fails or (args.strict and report.warns)
     above_total = sum(cost for _, cost in above)
+    extra_total = sum(cost for _, cost in extra)
+    report.metrics["start_tokens"] = total
     if args.json:
         print(json.dumps({"root": str(root), "checked": True, "guessed": guessed, "level": config["level"],
                           "failed": report.fails, "warnings": report.warns,
                           "session_start_tokens": total, "session_start": report.start,
-                          "inherited_tokens": above_total, "inherited": above, "lines": report.lines},
+                          "inherited_tokens": above_total, "inherited": above,
+                          "layers_tokens": extra_total, "layers": extra,
+                          "metrics": report.metrics, "lines": report.lines},
                          indent=2, ensure_ascii=False))
         return 1 if failed else 0
     report.print()
@@ -737,6 +1326,12 @@ def main() -> int:
         parts = " + ".join(f"{name} {cost:,}" for name, cost in above)
         print(f"ABOVE    Claude Code also loads about {above_total:,} tokens from outside this folder, "
               f"{total + above_total:,} in all: {parts} (references/layers.md)")
+    if args.layers:
+        parts = " + ".join(f"{name} {cost:,}" for name, cost in extra) or "nothing more found"
+        print(f"LAYERS   with what the tool adds, about {total + above_total + extra_total:,} tokens before the first "
+              f"message: {parts}")
+    elif not args.brief:
+        print("         Hooks, plugins, skills and the tool's memory are not counted: run with --layers to measure them.")
     return 1 if failed else 0
 
 

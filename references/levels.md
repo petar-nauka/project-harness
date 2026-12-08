@@ -5,15 +5,17 @@ Pick the smallest level that fits. A harness is not a goal in itself: each file 
 | | Level 1: project | Level 2: catalogue and shelves | Level 3: harness |
 |---|---|---|---|
 | Fits | One deliverable, some weeks, one agent, one person | Months of work; many decisions; a lot of reference material; code or content | An ongoing area with several projects, several agents or models, human reviewers and outputs that go public |
-| System files | 8 | about 20 | about 35 |
+| System files | 9 | about 20 | about 35 |
 | Entry | `AGENTS.md` and a pointer | the same, now a catalogue: it points, the shelves hold | the same, plus Step 0 and a table of modes |
-| State | `NOW.md`, `LOG.md` | the same, plus `PLAN.md` for the harness itself | the same, plus a verdict line in every task folder |
+| State | `NOW.md`, `LOG.md` | the same, plus `PLAN.md` for the harness itself and `TASKS.md` for a long task | the same, plus a verdict line in every task folder |
 | Knowledge | in the entry file, while it fits | `knowledge/` with a router, core files, sections, raw sources apart | the same, one base per project |
 | Memory | `memory/decisions.md` | the same | plus approved lessons with scope tags and reviews word for word |
-| Checks | `check.py` | plus a table of what "done" means, and a session-start hook | plus rubric, keep-out check, task contracts, the walk test |
-| Rules that start here | A1 A2 A3 A7, B1 B2 B3 B5, C3, D1 D5, E1 E3 E6, F1, G3 | A4 A5, B4 B6 B7, C1 C2, E4 E5 E7, F4 F5 F6, G1 | A6, D2 D3 D4, E2, F2 F3, G2 |
+| Checks | `check.py` and `trend.py`, run by a session-start hook | plus a table of what "done" means | plus rubric, keep-out check, task contracts, the walk test |
+| Rules that start here | A1 A2 A3 A7, B1 B2 B3 B5, C3, D1 D5, E1 E3 E4 E6, F1, G3 | A4 A5, B4 B6 B7, C1 C2, E5 E7, F4 F5 F6, G1 | A6, D2 D3 D4, E2, F2 F3, G2 |
 
 `python scripts/init.py DEST --level N` writes the files of a level and never overwrites, so the same command with a higher level grows a project.
+
+The session-start hook belongs to level 1, although hooks are a tool's feature. It is the cheapest sensor there is, and an entry file starts to grow at level 1: without a hook nobody sees it grow until it is far past its budget.
 
 ## Triggers for level 2
 

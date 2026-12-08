@@ -2,7 +2,7 @@
 
 This repository holds the Project Harness Standard, the templates and scripts that apply it, and the skill that teaches an agent to use them. Read this file before changing anything here. It applies to every model and every tool. If you came to use the standard in your own project, start with [README.md](README.md) and [SKILL.md](SKILL.md) instead.
 
-Project Harness Standard 0.1, level 1. Owner: Petar Teodosiev. The one true copy is https://github.com/petar-nauka/project-harness.
+Project Harness Standard 0.2, level 1. Owner: Petar Teodosiev. The one true copy is https://github.com/petar-nauka/project-harness.
 
 ## First step
 
@@ -57,7 +57,7 @@ Removing a rule follows the same steps. Rule G3 applies here: a rule that never 
 
 ## Versions
 
-- The standard has a version (`0.1`): in `STANDARD.md`, in `VERSION` of `scripts/check.py`, in `templates/harness.json`, in `templates/AGENTS.md`, in `templates/memory/decisions.md` and in this repository's `harness.json`. Change them together.
+- The standard has a version (`0.2`): in `STANDARD.md`, in `VERSION` of `scripts/check.py`, in `templates/harness.json`, in `templates/AGENTS.md`, in `templates/memory/decisions.md` and in this repository's `harness.json`. Change them together.
 - A release of the repository is tagged `vX.Y.Z`. A release with a new rule, or a rule removed, raises the minor number; a fix to a script or a page raises the patch number.
 - A release has its notes in `CHANGELOG.md` before the tag is made.
 

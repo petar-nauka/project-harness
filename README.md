@@ -8,7 +8,7 @@ The repository holds four things:
 
 - **[The standard](STANDARD.md):** 38 short rules in seven groups, each with the level at which it starts.
 - **[Templates](templates/):** every system file, ready to copy, for three sizes of project.
-- **[Scripts](scripts/):** a survey that maps a folder full of documents, a check that measures a project against the standard, a keep-out check for texts that leave, and two helpers. All of them only read. Python standard library only.
+- **[Scripts](scripts/):** a survey that maps a folder full of documents, a check that measures a project against the standard, a keep-out check for texts that leave, and two helpers. The survey and the check only read; `init.py` and `new_task.py` write new files and never overwrite one, and `survey.py --index` writes one new file. Python standard library only.
 - **[A skill](SKILL.md):** so an agent can set up a new project, start from a pile of documents, audit an existing project, or migrate one that has grown too large.
 
 ![Project Harness: Claude Code, Codex and Gemini CLI read the same context, guides, memory and checks, with human review and approval at the end](assets/project-harness.jpg)
@@ -17,7 +17,7 @@ The repository holds four things:
 
 When an agent's work goes wrong in a long project, the model is rarely the cause. Three things are usually missing: the context in one place, a sensor for what a human reviewer would catch, and a memory for what the last review taught. And one thing is usually too much: an instruction file that has grown for months, read in full by every session, with decisions stacked on decisions.
 
-In one real project the instruction file had 179 lines and weighed 75 KB. In another, the file of next steps reached 95 KB, most of them done. A status column in a folder map was wrong two days after it was written. Five skills existed under the same name in three places, and no two copies were identical. The [field notes](references/field-notes.md) list thirty such cases and the rule that came of each.
+In one real project the instruction file had 179 lines and weighed 75 KB. In another, the file of next steps reached 95 KB, most of them done. A status column in a folder map was wrong two days after it was written. Five skills existed under the same name in three places, and no two copies were identical. The [field notes](references/field-notes.md) list thirty-three such cases and the rule that came of each.
 
 ## The idea in one table
 
@@ -85,22 +85,32 @@ As a skill: put this folder, named `project-harness`, where your agent looks for
 
 ## What the check reports
 
-The output for a real project after six weeks of daily work, with `--brief` (the path is changed):
+The output for the practice folder that `examples/make_mess.py` builds, placed inside a larger folder that has a `CLAUDE.md` of its own, with `--brief` (the paths are shortened):
 
 ```
-Project Harness check 0.1  /projects/example  (names guessed, no harness.json)
+Project Harness check 0.1  /projects/clients/outreach  (names guessed, no harness.json)
 
 ENTRY
-  FAIL  CLAUDE.md: 179 lines, 75.5 KB, about 19,148 tokens; over the budget 150 lines, 16 KB (A2)
-  warn  CLAUDE.md: 88 dates in the text. Decisions and history belong in the decisions file and the log, with only the current rule here (A2, B6)
+  FAIL  CLAUDE.md: 111 lines, 24.6 KB, about 6,289 tokens; over the budget 150 lines, 16 KB (A2)
+  warn  CLAUDE.md: 164 dates in the text. Decisions and history belong in the decisions file and the log, with only the current rule here (A2, B6)
   warn  the entry file is CLAUDE.md, so only one tool reads the rules. Move them to AGENTS.md and leave a pointer here (A1)
 
 STATE
-  warn  NEXT_STEPS.md: 231 lines, 40.3 KB, about 10,201 tokens; over the budget of 120 lines, 12 KB. Keep what is open; move the rest to the log or the archive (B3)
+  warn  TODO.md: 122 lines, 10.4 KB, about 2,675 tokens; over the budget of 120 lines, 12 KB. Keep what is open; move the rest to the log or the archive (B3)
 
-SUMMARY  1 failed, 3 warnings. Fix the failures.
-START    every session reads about 29,349 tokens before its task: CLAUDE.md 19,148 + NEXT_STEPS.md 10,201
+LINKS
+  FAIL  1 link in 17 files: 1 broken (A7)
+  warn  5 paths in code spans: 1 not found, neither from their file's folder or above nor as the end of a path in this folder. A mention is not always a link: fix the path, or say that the file is gone or still to come (A7)
+
+SAFETY
+  warn  .env present and no .gitignore: add one before the folder is ever committed or uploaded (F1)
+
+SUMMARY  2 failed, 5 warnings. Fix the failures.
+START    every session reads about 8,964 tokens before its task: CLAUDE.md 6,289 + TODO.md 2,675
+ABOVE    Claude Code also loads about 1,048 tokens from outside this folder, 10,012 in all: ../CLAUDE.md 710 + ~/.claude/CLAUDE.md 338 (references/layers.md)
 ```
+
+Without `--brief`, every problem is listed by file. `ABOVE` counts what Claude Code reads from the folders above the project and from the global file, which the project cannot see but pays for in every session. A real project after six weeks of daily work gave the same picture at a larger scale: an entry file of 179 lines and 75.5 KB, and about 29,000 tokens read before every task.
 
 The letters in brackets are the rules of the standard. Token counts are rough estimates: characters divided by four, and by two for non-Latin text.
 
@@ -108,6 +118,8 @@ The letters in brackets are the rules of the standard. Token counts are rough es
 
 ```
 STANDARD.md            the rules
+AGENTS.md              for contributors: how to add or change a rule; the repository passes its own check
+CHANGELOG.md           what changed in each release, and why
 SKILL.md               the skill: set up, audit, migrate, grow
 references/
   system-files.md      each file: its job, its budget, what it never holds
@@ -116,7 +128,7 @@ references/
   migration.md         from one overgrown instruction file to the standard
   layers.md            global, project, folder and tool: what loads when, and where they collide
   naming.md            roles and names; other languages
-  field-notes.md       thirty things that went wrong and the rule that came of each
+  field-notes.md       thirty-three things that went wrong and the rule that came of each
 templates/             the system files, with level markers
 scripts/
   survey.py            the map of a folder that grew without a system; read-only
@@ -139,7 +151,7 @@ examples/
 
 ## Status
 
-Version 0.1. The rules come from daily use in four projects; the scripts and the templates are new. `scripts/selftest.py` tests them, and a workflow runs it on Linux, Windows and macOS at every push. On Windows, use `py` where these pages say `python` if that is how Python is started there. Expect changes. Rule G3 applies to the standard too: a rule that never fires will be removed.
+Version 0.1. The rules come from daily use in four projects; the scripts and the templates are new. `scripts/selftest.py` tests them, and a workflow runs it on Linux, Windows and macOS at every push. On Windows, use `py` where these pages say `python` if that is how Python is started there. Releases and their notes are in [CHANGELOG.md](CHANGELOG.md). Expect changes. Rule G3 applies to the standard too: a rule that never fires will be removed.
 
 ## Licence
 

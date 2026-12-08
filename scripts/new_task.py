@@ -19,6 +19,7 @@ import datetime
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 
@@ -29,10 +30,24 @@ def project(start: Path) -> tuple[Path, dict]:
     sys.exit("No harness.json found from here upwards. Run this inside a project that follows the standard.")
 
 
+# Bulgarian (the official system of 2009), with the few letters Russian and Ukrainian add.
+CYRILLIC = dict(zip("абвгдежзийклмнопрстуфхцчшщъьюяыэёєіїґ",
+                    ["a", "b", "v", "g", "d", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t",
+                     "u", "f", "h", "ts", "ch", "sh", "sht", "a", "y", "yu", "ya", "y", "e", "yo", "ye", "i", "yi", "g"]))
+
+
 def slug(text: str) -> str:
-    out = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    """A folder name in Latin letters: Cyrillic is transliterated, accents are dropped, and a letter that
+    cannot be written in Latin stops the script instead of vanishing from the name."""
+    latin = "".join(CYRILLIC.get(c, c) for c in text.lower())
+    latin = "".join(c for c in unicodedata.normalize("NFKD", latin) if not unicodedata.combining(c))
+    left = sorted({c for c in latin if c.isalpha() and not c.isascii()})
+    if left:
+        sys.exit(f'"{text}" has letters that cannot be written in Latin here ({" ".join(left)}). '
+                 f'Give the name in Latin letters, for example "open-day-news".')
+    out = re.sub(r"[^a-z0-9]+", "-", latin).strip("-")
     if not out:
-        sys.exit(f'"{text}" has no Latin letters or digits. Give the name in Latin letters, for example "open-day-news".')
+        sys.exit(f'"{text}" has no letters or digits. Give a name, for example "open-day-news".')
     return out
 
 
@@ -40,7 +55,7 @@ def main() -> int:
     root, config = project(Path.cwd())
     work_dirs = config.get("work_dirs", ["work"])
     parser = argparse.ArgumentParser(description="Start a task folder from the templates.")
-    parser.add_argument("title", help="two to five words, Latin letters")
+    parser.add_argument("title", help="two to five words; Cyrillic is transliterated")
     parser.add_argument("--project", help="project slug, placed after the date")
     parser.add_argument("--dir", default=work_dirs[0], choices=work_dirs, help="work folder")
     args = parser.parse_args()

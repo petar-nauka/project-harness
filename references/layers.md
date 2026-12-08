@@ -2,7 +2,7 @@
 
 A project's files are not the only instructions an agent receives. Global files, plugins, hooks, installed skills and a tool's own memory arrive too, and they were written at other times for other purposes. Most confusing behaviour in a well-built harness comes from a collision between layers, not from the harness.
 
-The statements about Claude Code were checked against its documentation on 7 December 2026 ([memory](https://code.claude.com/docs/en/memory), [skills](https://code.claude.com/docs/en/skills), [hooks](https://code.claude.com/docs/en/hooks)). Tools change; check again before relying on a detail. Statements about other tools are marked "test it".
+The statements about Claude Code were checked against its documentation on 7 December 2026, and those on hooks and skills again on 8 December 2026 ([memory](https://code.claude.com/docs/en/memory), [skills](https://code.claude.com/docs/en/skills), [hooks](https://code.claude.com/docs/en/hooks)). Tools change; check again before relying on a detail. Statements about other tools are marked "test it".
 
 ## The layers, from widest to narrowest
 
@@ -30,16 +30,20 @@ Rule D5 follows from the last row: what only one tool remembers does not exist f
 **Skills.**
 - Skills load from the personal folder (`~/.claude/skills/`), the project folder (`.claude/skills/`), plugins, and the account. A plain `skills/` folder in a project root is not one of these places.
 - When a personal and a project skill share a name, the personal one wins. Plugin skills are namespaced and do not collide.
-- A setting, `skillOverrides`, can turn a named skill off for one project.
+- A setting, `skillOverrides`, changes what Claude sees of a named skill: `on`, `name-only` (the name without the description), `user-invocable-only` (hidden from Claude, still in the `/` menu) or `off`. It does not reach plugin skills; those are managed through `/plugin`.
+- Each skill's description is read at session start, cut at 1,536 characters. The full skill loads only when it is used.
 
 So a harness that keeps its skills in `skills/`, as the one true copy for every agent, needs two things for Claude Code: the line in `AGENTS.md` that says "use the copies in `skills/`", and, for skills Claude should offer by itself, a small pointer skill in `.claude/skills/<distinct-name>/SKILL.md` whose body says "read and follow `skills/<name>/SKILL.md` in the project root". The distinct name matters because a personal skill of the same name would win.
 
 **Hooks.**
 - The output of a `SessionStart` hook is added to the context when the hook exits with code 0. That makes it the right place for the harness check: every session starts knowing which links are broken and which tasks wait.
+- What a hook adds to the context is capped at 10,000 characters. Above that, Claude Code saves the output to a file and passes its path with the first 2,000 characters, and Claude is not asked to read the file. Run the check with `--brief`.
 - `SessionEnd` is the wrong place: those hooks share a budget of 1.5 seconds, and the documentation lists no output of theirs that reaches the model.
-- A `Stop` hook can send the agent back to finish something, for example to record its work. Guard it against loops: at most once for the same set of files.
+- A `Stop` hook can send the agent back to finish something, for example to record its work. It does so by returning `"decision": "block"` with a `"reason"`, which is what Claude reads next. A `systemMessage` is shown to the person and never reaches Claude, so a hook that only sets it changes nothing in the work.
+- Guard a `Stop` hook against loops. Its input has `stop_hook_active`, which is true when Claude is already continuing because of a `Stop` hook: return nothing then. Ask for something at most once for the same set of files.
 - A `PreToolUse` hook can allow, deny or ask. A guard that denies with a reason lets the agent pick the safe way by itself. A guard that asks opens a prompt and holds the session until a person answers: if the owner is away for hours, prefer a deny that passes only when the owner's last message contains the agreed word.
-- A hook that fails must never stop the work: on an error inside the hook, stay silent and exit 0.
+- A hook that fails must never stop the work, and must not look like a success either. Exit 0, but print one line that says what did not run: a silent exit 0 reads as a clean check.
+- On Windows a command hook with `"shell": "bash"` runs in Git Bash, and without Git Bash the default shell is PowerShell. `python` is often missing there; the launcher is `py`. The template's session-start hook tries `python3`, `python` and `py`, and says so when none works.
 
 Hooks exist for one tool. Every rule a hook enforces is also written in a file that every agent reads.
 

@@ -22,7 +22,9 @@ It does not decide which version is the true one, read the documents, or judge t
 the owner does. The index written by --index is a draft table for the owner to fill in
 (keep, archive, internal), meant to become knowledge/sources/README.md.
 
-Exit code: 0; 2 if the folder does not exist or holds no files. Standard library only.
+Exit code: 0; 2 if the folder does not exist or holds no files, or if the file named by --index exists
+already (then nothing is surveyed or written). With --json the output is JSON only; messages go to stderr.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -60,7 +62,12 @@ VERSION_WORD = re.compile(
     r"копие|нов[ао]?|стар[ао]?|финал(?:ен|на|но)?|окончател(?:ен|на|но)|последен|последна|чернова|редакция|подписан[ао]?"
     r")(?![a-zа-я])", re.I)
 COPY_NUMBER = re.compile(r"\(\d+\)")  # "name (1).docx". A plain trailing number is a series, not a copy.
-SECRET = re.compile(r"(^\.env($|\.)|\.env$|\.pem$|\.p12$|\.pfx$|^id_rsa|passw|парол|secret|credential|api[_-]?key|^auth\.json$|^tokens?\.(json|txt)$)", re.I)
+SECRET = re.compile(r"(^\.env($|\.)|\.env$|\.pem$|\.p12$|\.pfx$|\.p8$|\.ppk$|\.jks$|\.keystore$|\.kdbx$|^id_rsa|^id_ed25519|"
+                    r"passw|парол|secret|credential|api[_-]?key|^auth\.json$|^tokens?\.(json|txt)$)", re.I)
+# Code and configuration files are left out by kind, unless the name says that they hold credentials.
+CODE_SECRET = re.compile(r"(^|[_.-])(creds?|credentials?|secrets?|passwords?|tokens?)\.(py|js|ts|json|ya?ml|toml|ini|cfg|conf|php|rb)$", re.I)
+NOT_SECRET = re.compile(r"^(\.env\.(example|sample|template|dist|defaults)|(example|sample)\.env)$", re.I)
+SMALL_KEY = 16 * 1024  # a .key file this small is a private key; a Keynote deck is far larger
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -192,8 +199,15 @@ def survey(root: Path) -> dict:
         seen.setdefault(key, f["rel"])
     result["names"] = {"non_latin": len(non_latin), "with_spaces": len(spaced), "very_long": long_names, "case_collisions": case}
 
-    result["secrets"] = sorted(f["rel"] for f in files if SECRET.search(f["path"].name) and f["path"].name != ".env.example"
-                               and f["kind"] != "code" and f["path"].suffix.lower() not in {".md", ".html"})
+    def secret(f: dict) -> bool:
+        name = f["path"].name
+        if NOT_SECRET.match(name):
+            return False
+        if CODE_SECRET.search(name) or (name.lower().endswith(".key") and f["size"] < SMALL_KEY):
+            return True
+        return bool(SECRET.search(name)) and f["kind"] != "code" and f["path"].suffix.lower() not in {".md", ".html"}
+
+    result["secrets"] = sorted(f["rel"] for f in files if secret(f))
 
     ages = {"last_30_days": 0, "last_year": 0, "older": 0}
     for f in files:
@@ -313,10 +327,8 @@ def show(result: dict, limit: int) -> None:
         print('    "unprocessed_dirs": ' + json.dumps(tops, ensure_ascii=False))
 
 
-def write_index(result: dict, target: Path) -> None:
-    """A draft table of the documents that need conversion, for the owner to fill in."""
-    if target.exists():
-        sys.exit(f"{target} exists already. Nothing was written.")
+def write_index(result: dict, target: Path) -> int:
+    """A draft table of the documents that need conversion, for the owner to fill in. Returns how many."""
     documents = sorted((f for f in result["_files"] if f["kind"] in NEEDS_CONVERSION), key=lambda f: f["rel"])
     code = {f["rel"]: f"S{n:03d}" for n, f in enumerate(documents, 1)}
     first_of: dict[str, str] = {}
@@ -335,7 +347,7 @@ def write_index(result: dict, target: Path) -> None:
                      f"| {f['size'] / 1024:.0f} | {same} | {families.get(f['rel'], '')} | | |")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"\nDraft index of {len(documents)} documents written to {target}")
+    return len(documents)
 
 
 def main() -> int:
@@ -348,18 +360,25 @@ def main() -> int:
 
     root = args.root.absolute()
     if not root.is_dir():
-        print(f"No such folder: {root}")
+        print(f"No such folder: {root}", file=sys.stderr)
+        return 2
+    if args.index and args.index.exists():
+        print(f"{args.index} exists already. Nothing was surveyed and nothing was written.", file=sys.stderr)
         return 2
     result = survey(root)
     if not result["files"]:
-        print(f"{root} holds no files. Nothing to survey.")
+        print(f"{root} holds no files. Nothing to survey.", file=sys.stderr)
         return 2
+    written = write_index(result, args.index) if args.index else None
     if args.json:
-        print(json.dumps({key: value for key, value in result.items() if not key.startswith("_")}, indent=2, ensure_ascii=False))
+        numbers = {key: value for key, value in result.items() if not key.startswith("_")}
+        if args.index:
+            numbers["index"] = {"file": str(args.index), "documents": written}
+        print(json.dumps(numbers, indent=2, ensure_ascii=False))
     else:
         show(result, args.limit)
-    if args.index:
-        write_index(result, args.index)
+        if args.index:
+            print(f"\nDraft index of {written} documents written to {args.index}")
     return 0
 
 

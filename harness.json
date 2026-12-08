@@ -1,0 +1,58 @@
+{
+  "standard": "0.1",
+  "level": 1,
+  "entry": "AGENTS.md",
+  "pointers": [
+    "CLAUDE.md"
+  ],
+  "now": "NOW.md",
+  "log": "CHANGELOG.md",
+  "work_dirs": [],
+  "contract_dirs": [],
+  "archive_dirs": [
+    "_archive"
+  ],
+  "unprocessed_dirs": [],
+  "budgets": {
+    "entry_lines": 150,
+    "entry_kb": 16,
+    "pointer_lines": 40,
+    "pointer_kb": 4,
+    "now_lines": 120,
+    "now_kb": 12,
+    "log_kb": 40,
+    "router_lines": 100,
+    "dated_statements": 10
+  },
+  "exceptions": [
+    {
+      "file": "CHANGELOG.md",
+      "reason": "The log of this repository is its public changelog. It follows Keep a Changelog, newest release first, where rule B3 puts the newest entry last",
+      "date": "2026-12-08"
+    },
+    {
+      "file": "references/naming.md",
+      "rule": "A7",
+      "reason": "Shows the paths of another naming set, which exist only in a project that uses it",
+      "date": "2026-12-08"
+    },
+    {
+      "file": "references/from-a-mess.md",
+      "rule": "A7",
+      "reason": "Names files that a project working from a pile of documents creates",
+      "date": "2026-12-08"
+    },
+    {
+      "file": "references/system-files.md",
+      "rule": "A7",
+      "reason": "Describes the system files of a project; the keep-out list is internal to each project and never part of this repository",
+      "date": "2026-12-08"
+    },
+    {
+      "file": "THIRD_PARTY_NOTICES.md",
+      "rule": "A7",
+      "reason": "Names files of the projects whose code is adapted here",
+      "date": "2026-12-08"
+    }
+  ]
+}

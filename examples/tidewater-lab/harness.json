@@ -25,5 +25,8 @@
     "router_lines": 100,
     "dated_statements": 10
   },
-  "exceptions": []
+  "exceptions": [
+    {"file": "checks/keep-out.demo.txt", "rule": "F3", "date": "2026-12-08",
+     "reason": "The list of this invented project is a demo, published on purpose with the example"}
+  ]
 }

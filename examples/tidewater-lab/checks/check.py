@@ -9,19 +9,28 @@
     python check.py --referrers PATH    which files mention PATH (run before moving or renaming it)
 
 The project is described by harness.json in its root. A folder without harness.json is audited
-with guessed names (AGENTS.md or CLAUDE.md, NOW.md or NEXT_STEPS.md, LOG.md or PROGRESS.md, ...),
-so the script can measure a project that has never heard of the standard.
+with guessed names (AGENTS.md or CLAUDE.md, NOW.md or NEXT_STEPS.md, LOG.md or PROGRESS.md, ...;
+letter case and the choice of -, _ or a space do not matter), so the script can measure a project
+that has never heard of the standard.
 
 What is checked, with the rule of STANDARD.md in brackets:
   entry      the entry file exists and is inside its budget of lines and KB; few dated statements (A1, A2, B6)
   pointers   tool files such as CLAUDE.md import the entry file and hold little else (A1)
   state      the "now" file and the log are inside their budgets; one of each (B2, B3)
   links      every relative markdown link and @import resolves; letter case matches the disk (A7).
+             A file path in an inline code span (`docs/rules.md`, `docs/rules.md:42`) is looked for from its
+             file's folder upwards; a missing one is a warning, since a mention is not always a link.
+             Folders and open checklist items ("- [ ]", work still to come) are left alone. A page whose paths
+             are examples, such as one that describes another project, is named in "exceptions" in harness.json
+             with "rule": "A7" and a reason; its missing paths are then reported as examples (A3).
              Folders listed as "unprocessed_dirs" in harness.json (a pile not sorted yet) are skipped
   work       every task folder has a contract and a verdict with a valid first line (E2)
   folders    every folder named in "contract_dirs" states its job in a README.md (A5); routers stay short (A4)
-  safety     .env is ignored by git; the keep-out list is ignored and not empty (F1, F3, E5)
-  start      how many tokens every session reads before its task: the entry file, Claude's own notes, the "now" file
+  safety     .env is ignored by git, asked of git itself where it can answer; the keep-out list is ignored
+             and not empty (F1, F3, E5)
+  start      how many tokens every session reads before its task: the entry file, Claude's own notes, the "now" file;
+             and, apart, what Claude Code loads from outside the folder: CLAUDE.md files in the folders above
+             and the global CLAUDE.md (in CLAUDE_CONFIG_DIR, else ~/.claude). See references/layers.md
 
 Exit code: 0 no failure; 1 a failure (or a warning with --strict); 2 nothing to check.
 
@@ -35,6 +44,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.parse
 from pathlib import Path
@@ -82,6 +92,13 @@ TEXT_SUFFIXES = {".md", ".py", ".mjs", ".js", ".ts", ".sh", ".txt", ".json", ".y
 
 LINK = re.compile(r"\[[^\]]*\]\((<[^>]+>|(?:[^()\s]|\([^()\s]*\))+)\)")  # one level of brackets: "file (1).pdf"
 IMPORT = re.compile(r"^@(\S+)\s*$")
+CODE_SPAN = re.compile(r"(?<!`)`([^`\s]+)`(?!`)")
+LINE_REF = re.compile(r"(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$")  # file.md:42, file.md:42-51, file.md#L42
+NOT_A_PATH = re.compile(r"[*?<>{}\[\]|$%=:;,'\"@…]")  # globs, placeholders, URLs, drive letters, code, "…/"
+DOMAIN = re.compile(r"^\w[\w-]*(?:\.[\w-]+)*\.[a-z]{2,}$", re.I)  # docs.example.com/file.pdf
+EXTENSION = re.compile(r"\.[a-z][a-z0-9]{0,7}$", re.I)
+OPEN_ITEM = re.compile(r"^\s*[-*+]\s+\[ \]")  # "- [ ] ..." names work not done yet, and files still to come
+CLAUDE_FILES = ("CLAUDE.md", "CLAUDE.local.md")  # what Claude Code loads from every folder above the working one
 PLACEHOLDERS = {"url", "link", "path", "href", "file"}
 VERDICT = re.compile(r"^(pass|fail: .+|waiting: .+)$")
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
@@ -146,6 +163,23 @@ def find_root(start: Path) -> Path:
     return start
 
 
+def same_name(name: str) -> str:
+    """A file name compared without letter case and without the difference between -, _ and a space."""
+    return re.sub(r"[-_ ]", "_", name.lower())
+
+
+def on_disk(root: Path, names: list[str]) -> list[str]:
+    """The files in root that match one of names, spelled as on disk, in the order of names."""
+    try:
+        entries = sorted(entry for entry in os.listdir(root) if (root / entry).is_file())
+    except OSError:
+        return []
+    found: list[str] = []
+    for name in names:
+        found += [entry for entry in entries if same_name(entry) == same_name(name) and entry not in found]
+    return found
+
+
 def load_config(root: Path) -> tuple[dict, bool]:
     """The configuration and whether it was guessed (no harness.json)."""
     config = json.loads(json.dumps(DEFAULTS))
@@ -156,7 +190,9 @@ def load_config(root: Path) -> tuple[dict, bool]:
         config.update(given)
         config["budgets"] = budgets
         return config, False
-    for key in ("entry", "now", "log", "task_file", "verdict_file", "keep_out_list"):
+    for key in ("entry", "now", "log"):
+        config[key] = next(iter(on_disk(root, GUESS[key])), config[key])
+    for key in ("task_file", "verdict_file", "keep_out_list"):
         config[key] = next((name for name in GUESS[key] if (root / name).exists()), config[key])
     config["work_dirs"] = [name for name in GUESS["work_dirs"] if (root / name).is_dir()]
     config["pointers"] = [name for name in ("CLAUDE.md", "GEMINI.md") if name != config["entry"] and (root / name).is_file()]
@@ -201,9 +237,13 @@ def outside_fences(text: str):
             yield line
 
 
-def exception_for(config: dict, name: str) -> str | None:
+def exception_for(config: dict, name: str, rule: str | None = None) -> str | None:
+    """The written exception for a file (A3). With rule, only an entry that names that rule;
+    without, an entry for a budget: one that names no rule, or a rule other than A7."""
     for item in config.get("exceptions", []):
-        if item.get("file") == name:
+        if item.get("file") != name:
+            continue
+        if (item.get("rule") == rule) if rule else item.get("rule") != "A7":
             return f'{item.get("reason", "no reason given")} ({item.get("date", "no date")})'
     return None
 
@@ -304,7 +344,7 @@ def check_state(root: Path, config: dict, guessed: bool, report: Report) -> None
         else:
             report.ok(f"{config['log']}: {size(text)}")
     for key in ("now", "log"):
-        present = [name for name in GUESS[key] if (root / name).is_file()]
+        present = on_disk(root, GUESS[key])
         if len(present) > 1:
             report.warn(f"{' and '.join(present)} both exist: two homes for the same thing (B2)")
     plans = sorted(p.name for p in root.glob("PLAN*.md"))
@@ -336,6 +376,62 @@ def case_differs(root: Path, path: Path) -> bool:
     return False
 
 
+def code_path(span: str) -> str | None:
+    """The relative path that an inline code span names, or None if the span does not look like one.
+
+    Taken: a slash and a file extension (`docs/rules.md`, `docs/rules.md:42`).
+    Left alone: folders (a missing one is usually still to come), bare file names, globs, placeholders
+    such as YYYY, domains, home and absolute paths."""
+    span = LINE_REF.sub("", span.replace("\\", "/"))
+    if "/" not in span or NOT_A_PATH.search(span) or "YYYY" in span or span.startswith(("~", "/", "-")):
+        return None
+    parts = [part for part in span.split("/") if part not in ("", ".", "..")]
+    if not parts or DOMAIN.match(parts[0]):
+        return None
+    return span if EXTENSION.search(parts[-1]) else None
+
+
+def repo_chain(root: Path) -> list[Path]:
+    """root and the folders above it up to the top of its repository (the first with .git); only root outside one."""
+    chain = []
+    for folder in (root, *root.parents):
+        chain.append(folder)
+        if (folder / ".git").exists():
+            return chain
+    return [root]
+
+
+def found_upwards(source: Path, target: str, top: Path) -> bool:
+    """True if target exists from the folder of source or from a folder above it, up to top.
+
+    Paths in code are often written from the project root, or from a larger folder the project sits in.
+    Above the top of the repository, a file of the same name is someone else's, such as ~/.claude/settings.json."""
+    for folder in (source.parent, *source.parent.parents):
+        if (folder / target).exists():
+            return True
+        if folder == top:
+            return False
+    return False
+
+
+def path_ends(root: Path) -> set[str]:
+    """Every tail of every file path under root, in lower case: a/b/c.md gives c.md, b/c.md and a/b/c.md.
+    A path in code written from a subfolder ends one of these."""
+    ends = set()
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_ALWAYS]
+        above = Path(folder).relative_to(root).parts
+        for name in files:
+            parts = [*above, name]
+            ends.update("/".join(parts[i:]).lower() for i in range(len(parts)))
+    return ends
+
+
+def tail(target: str) -> str:
+    """A path in code without its leading ./ and ../, in lower case."""
+    return "/".join(part for part in target.split("/") if part not in ("", ".", "..")).lower()
+
+
 def check_links(root: Path, config: dict, report: Report) -> None:
     report.section("LINKS")
     skip = SKIP_ALWAYS | set(config["archive_dirs"]) | set(config["unprocessed_dirs"])
@@ -344,6 +440,7 @@ def check_links(root: Path, config: dict, report: Report) -> None:
         report.note(f"{len(config['unprocessed_dirs'])} folders are declared unprocessed in harness.json and are not checked: "
                     + ", ".join(config["unprocessed_dirs"]))
     broken, case, checked = [], [], 0
+    missing, spans, top = [], 0, repo_chain(root)[-1]
 
     def link(source: Path, target: str) -> None:
         nonlocal checked
@@ -367,18 +464,46 @@ def check_links(root: Path, config: dict, report: Report) -> None:
             for m in LINK.finditer(line):
                 target = m.group(1)
                 link(f, target[1:-1] if target.startswith("<") else target)
+            for m in CODE_SPAN.finditer("" if OPEN_ITEM.match(line) else line):
+                target = code_path(m.group(1))
+                if target:
+                    spans += 1
+                    if not found_upwards(f, target, top):
+                        missing.append((f"{f.relative_to(root).as_posix()}: {m.group(1)}", tail(target)))
+    excused = []
+    if missing:
+        ends = path_ends(root)
+        missing = [item for item, end in missing if end not in ends]
+        excused = [item for item in missing if exception_for(config, item.split(": ", 1)[0], "A7")]
+        missing = [item for item in missing if item not in excused]
 
     summary = f"{checked} link{'' if checked == 1 else 's'} in {len(files)} files"
-    if broken:
+    if not checked and not spans:
+        report.note(f"no links and no paths in code in {len(files)} files: nothing was checked (E5)")
+    elif broken:
         report.fail(f"{summary}: {len(broken)} broken (A7)")
         for item in broken[:40]:
             report.note(f"broken  {item}")
         if len(broken) > 40:
             report.note(f"... and {len(broken) - 40} more")
-    else:
+    elif checked:
         report.ok(f"{summary}, none broken")
     for item in case[:20]:
         report.warn(f"letter case differs from the disk: {item}")
+    if missing:
+        report.warn(f"{spans} paths in code spans: {len(missing)} not found, neither from their file's folder or above "
+                    f"nor as the end of a path in this folder. "
+                    f"A mention is not always a link: fix the path, or say that the file is gone or still to come (A7)")
+        for item in missing[:40]:
+            report.note(f"not found  {item}")
+        if len(missing) > 40:
+            report.note(f"... and {len(missing) - 40} more")
+    elif spans:
+        report.ok(f"{spans} path{'' if spans == 1 else 's'} in code spans, all found"
+                  + (f" or in files that name paths as examples" if excused else ""))
+    if excused:
+        named = sorted({item.split(": ", 1)[0] for item in excused})
+        report.note(f"{len(excused)} paths in code spans are examples, by a written exception (A3, A7): {', '.join(named)}")
 
 
 def check_work(root: Path, config: dict, report: Report) -> None:
@@ -431,15 +556,46 @@ def check_folders(root: Path, config: dict, report: Report) -> None:
             report.ok(f"{name}/README.md: {lines} lines")
 
 
+def git_ignored(root: Path, paths: list[str]) -> set[str] | None:
+    """The paths, relative to root, that git ignores. None when git cannot tell: no git, or no repository.
+
+    Git knows every .gitignore, also those in the folders above root, and does not count a file that is
+    already committed as ignored."""
+    try:
+        done = subprocess.run(["git", "-C", str(root), "check-ignore", "-z", "--", *paths],
+                              capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode not in (0, 1):
+        return None
+    return {path.decode("utf-8", "replace") for path in done.stdout.split(b"\0") if path}
+
+
+def gitignore_lines(root: Path) -> list[str] | None:
+    """The lines of every .gitignore from root up to the top of its repository (only root's own outside one).
+    None when there is no .gitignore."""
+    files = [folder / ".gitignore" for folder in repo_chain(root) if (folder / ".gitignore").is_file()]
+    return [line.strip() for f in files for line in read(f).splitlines()] if files else None
+
+
 def check_safety(root: Path, config: dict, report: Report) -> None:
     report.section("SAFETY")
     ignore = root / ".gitignore"
     patterns = [line.strip() for line in read(ignore).splitlines()] if ignore.is_file() else []
     env = [p.relative_to(root).as_posix() for p in (root / ".env", *root.glob("*/.env")) if p.is_file()]
     if env:
-        if not ignore.is_file():
+        ignored = git_ignored(root, env)
+        lines = gitignore_lines(root) if ignored is None else []
+        if ignored is not None:
+            left = [p for p in env if p not in ignored]
+            if left:
+                report.fail(f"{', '.join(left)} present and git does not ignore it: list .env in .gitignore, "
+                            f"and if it was ever committed, take it out of git and change the keys (F1)")
+            else:
+                report.ok(".env is ignored by git")
+        elif lines is None:
             report.warn(f"{', '.join(env)} present and no .gitignore: add one before the folder is ever committed or uploaded (F1)")
-        elif not any(p in {".env", "*.env", ".env*", "**/.env"} for p in patterns):
+        elif not any(p in {".env", "*.env", ".env*", "**/.env"} for p in lines):
             report.fail(f"{', '.join(env)} present and .gitignore does not list .env (F1)")
         else:
             report.ok(".env is ignored by git")
@@ -448,14 +604,58 @@ def check_safety(root: Path, config: dict, report: Report) -> None:
         phrases = [line for line in read(keep).splitlines() if line.strip() and not line.strip().startswith("#")]
         if not phrases:
             report.warn(f"{config['keep_out_list']} is empty: the keep-out check will report that nothing was checked (E5)")
-        if ignore.is_file() and config["keep_out_list"] not in patterns and Path(config["keep_out_list"]).name not in patterns:
-            report.fail(f"{config['keep_out_list']} is not in .gitignore: the list itself is internal (F3)")
+        listed = config["keep_out_list"]
+        ignored = git_ignored(root, [listed])
+        if ignored is not None:
+            leaks = listed not in ignored
+        else:
+            lines = gitignore_lines(root)
+            leaks = lines is not None and not any(p.lstrip("/") in {listed, Path(listed).name, f"**/{Path(listed).name}"}
+                                                  for p in lines)
+        excused = exception_for(config, listed, "F3")
+        if leaks and excused:
+            report.note(f"{listed} is not ignored by git. Written exception: {excused}")
+        elif leaks:
+            report.fail(f"{listed} is not ignored by git: the list itself is internal (F3)")
         elif phrases:
-            report.ok(f"{config['keep_out_list']}: {len(phrases)} phrases")
+            report.ok(f"{listed}: {len(phrases)} phrases, ignored by git" if ignored is not None else f"{listed}: {len(phrases)} phrases")
     elif config["level"] >= 3:
         report.warn(f"no keep-out list at {config['keep_out_list']} (F3)")
     if not env and not keep.is_file() and config["level"] < 3:
         report.ok("no .env and no keep-out list to protect")
+
+
+def inherited(root: Path) -> list[tuple[str, int]]:
+    """What Claude Code loads at session start from outside the project, with a rough token count:
+    the CLAUDE.md files of every folder above it (its AGENTS.md files, when no CLAUDE.md is in the
+    folder or above), and the global CLAUDE.md. See references/layers.md."""
+    above = list(root.parents)
+    found = [folder / name for folder in above for name in CLAUDE_FILES if (folder / name).is_file()]
+    if not found and not any((root / name).is_file() for name in CLAUDE_FILES):
+        found = [folder / "AGENTS.md" for folder in above if (folder / "AGENTS.md").is_file()]
+    names = []
+    for path in found:
+        near = os.path.relpath(path, root).replace("\\", "/")
+        try:
+            far = "~/" + path.relative_to(Path.home()).as_posix()
+        except ValueError:
+            far = path.as_posix()
+        names.append(near if near.count("../") <= 2 else far)
+    home = os.environ.get("CLAUDE_CONFIG_DIR")
+    user = (Path(home) if home else Path.home() / ".claude") / "CLAUDE.md"
+    if user.is_file() and user.resolve() not in {path.resolve() for path in found}:
+        found.append(user)
+        try:
+            names.append("~/" + user.relative_to(Path.home()).as_posix())
+        except ValueError:
+            names.append(user.as_posix())
+    rows = []
+    for path, name in zip(found, names):
+        try:
+            rows.append((name, measure(read(path))[2]))
+        except OSError:
+            continue
+    return rows
 
 
 def referrers(root: Path, target: str) -> None:
@@ -520,16 +720,23 @@ def main() -> int:
     check_safety(root, config, report)
     failed = report.fails or (args.strict and report.warns)
     total = sum(cost for _, cost in report.start)
+    above = inherited(root)
+    above_total = sum(cost for _, cost in above)
     if args.json:
         print(json.dumps({"root": str(root), "checked": True, "guessed": guessed, "level": config["level"],
                           "failed": report.fails, "warnings": report.warns,
-                          "session_start_tokens": total, "session_start": report.start, "lines": report.lines},
+                          "session_start_tokens": total, "session_start": report.start,
+                          "inherited_tokens": above_total, "inherited": above, "lines": report.lines},
                          indent=2, ensure_ascii=False))
         return 1 if failed else 0
     report.print()
     parts = " + ".join(f"{name} {cost:,}" for name, cost in report.start)
     print(f"\nSUMMARY  {report.fails} failed, {report.warns} warnings. {'Fix the failures.' if report.fails else 'No failures.'}")
     print(f"START    every session reads about {total:,} tokens before its task: {parts}")
+    if above:
+        parts = " + ".join(f"{name} {cost:,}" for name, cost in above)
+        print(f"ABOVE    Claude Code also loads about {above_total:,} tokens from outside this folder, "
+              f"{total + above_total:,} in all: {parts} (references/layers.md)")
     return 1 if failed else 0
 
 

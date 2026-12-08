@@ -56,6 +56,7 @@ def main() -> int:
             expect(f"init level {level}", code == 0, out)
             code, out = run("checks/check.py", cwd=dest)
             expect(f"check passes on a new level {level} project", code == 0, out)
+            expect(f"a new level {level} project names no file that is missing", "not found" not in out, out)
 
         dest = work / "grow"
         run(str(scripts / "init.py"), str(dest), "--level", "1")
@@ -109,7 +110,8 @@ def main() -> int:
         (sub / "CLAUDE.md").write_text(
             "# Workstream\n\nRead `docs/here.md` (at `docs/here.md:3`), `workstream/docs/here.md` and `../CLAUDE.md`, "
             "`deep/note.md` (written from docs/), then `docs/gone.md`.\nNot paths: `<task>/task.md`, "
-            "`docs.example.com/a.pdf`, `items_*.json`, `Next.js`, `~/.claude/CLAUDE.md`, `C:/Users/x.md`, `…/a.png`.\n",
+            "`docs.example.com/a.pdf`, `items_*.json`, `Next.js`, `~/.claude/CLAUDE.md`, `C:/Users/x.md`, `…/a.png`, "
+            "`_archive/log-YYYY-MM.md`, a folder still to come `docs/planned/`.\n- [ ] write `docs/later.md`\n",
             encoding="utf-8")
         (sub / "docs" / "here.md").write_text("# Here\n", encoding="utf-8")
         (sub / "docs" / "deep").mkdir()

@@ -18,8 +18,9 @@ What is checked, with the rule of STANDARD.md in brackets:
   pointers   tool files such as CLAUDE.md import the entry file and hold little else (A1)
   state      the "now" file and the log are inside their budgets; one of each (B2, B3)
   links      every relative markdown link and @import resolves; letter case matches the disk (A7).
-             A path in an inline code span (`docs/rules.md`, `docs/rules.md:42`) is looked for from its
+             A file path in an inline code span (`docs/rules.md`, `docs/rules.md:42`) is looked for from its
              file's folder upwards; a missing one is a warning, since a mention is not always a link.
+             Folders and open checklist items ("- [ ]", work still to come) are left alone.
              Folders listed as "unprocessed_dirs" in harness.json (a pile not sorted yet) are skipped
   work       every task folder has a contract and a verdict with a valid first line (E2)
   folders    every folder named in "contract_dirs" states its job in a README.md (A5); routers stay short (A4)
@@ -94,7 +95,8 @@ LINE_REF = re.compile(r"(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$")  # file.md:42, fil
 NOT_A_PATH = re.compile(r"[*?<>{}\[\]|$%=:;,'\"@…]")  # globs, placeholders, URLs, drive letters, code, "…/"
 DOMAIN = re.compile(r"^\w[\w-]*(?:\.[\w-]+)*\.[a-z]{2,}$", re.I)  # docs.example.com/file.pdf
 EXTENSION = re.compile(r"\.[a-z][a-z0-9]{0,7}$", re.I)
-CLAUDE_FILES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
+OPEN_ITEM = re.compile(r"^\s*[-*+]\s+\[ \]")  # "- [ ] ..." names work not done yet, and files still to come
+CLAUDE_FILES = ("CLAUDE.md", "CLAUDE.local.md")  # what Claude Code loads from every folder above the working one
 PLACEHOLDERS = {"url", "link", "path", "href", "file"}
 VERDICT = re.compile(r"^(pass|fail: .+|waiting: .+)$")
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
@@ -371,15 +373,16 @@ def case_differs(root: Path, path: Path) -> bool:
 def code_path(span: str) -> str | None:
     """The relative path that an inline code span names, or None if the span does not look like one.
 
-    Taken: a slash and a file extension (`docs/rules.md`, `docs/rules.md:42`), or a slash at the end (`docs/`).
-    Left alone: bare file names, globs, placeholders, domains, home and absolute paths."""
+    Taken: a slash and a file extension (`docs/rules.md`, `docs/rules.md:42`).
+    Left alone: folders (a missing one is usually still to come), bare file names, globs, placeholders
+    such as YYYY, domains, home and absolute paths."""
     span = LINE_REF.sub("", span.replace("\\", "/"))
-    if "/" not in span or NOT_A_PATH.search(span) or span.startswith(("~", "/", "-")):
+    if "/" not in span or NOT_A_PATH.search(span) or "YYYY" in span or span.startswith(("~", "/", "-")):
         return None
     parts = [part for part in span.split("/") if part not in ("", ".", "..")]
     if not parts or DOMAIN.match(parts[0]):
         return None
-    return span if span.endswith("/") or EXTENSION.search(parts[-1]) else None
+    return span if EXTENSION.search(parts[-1]) else None
 
 
 def found_upwards(source: Path, target: str) -> bool:
@@ -390,13 +393,13 @@ def found_upwards(source: Path, target: str) -> bool:
 
 
 def path_ends(root: Path) -> set[str]:
-    """Every tail of every file and folder path under root, in lower case: a/b/c.md gives c.md, b/c.md
-    and a/b/c.md; a folder ends in a slash. A path in code written from a subfolder ends one of these."""
+    """Every tail of every file path under root, in lower case: a/b/c.md gives c.md, b/c.md and a/b/c.md.
+    A path in code written from a subfolder ends one of these."""
     ends = set()
     for folder, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP_ALWAYS]
         above = Path(folder).relative_to(root).parts
-        for name in [*(d + "/" for d in dirs), *files]:
+        for name in files:
             parts = [*above, name]
             ends.update("/".join(parts[i:]).lower() for i in range(len(parts)))
     return ends
@@ -404,8 +407,7 @@ def path_ends(root: Path) -> set[str]:
 
 def tail(target: str) -> str:
     """A path in code without its leading ./ and ../, in lower case."""
-    parts = [part for part in target.split("/") if part not in ("", ".", "..")]
-    return "/".join(parts).lower() + ("/" if target.endswith("/") else "")
+    return "/".join(part for part in target.split("/") if part not in ("", ".", "..")).lower()
 
 
 def check_links(root: Path, config: dict, report: Report) -> None:
@@ -440,7 +442,7 @@ def check_links(root: Path, config: dict, report: Report) -> None:
             for m in LINK.finditer(line):
                 target = m.group(1)
                 link(f, target[1:-1] if target.startswith("<") else target)
-            for m in CODE_SPAN.finditer(line):
+            for m in CODE_SPAN.finditer("" if OPEN_ITEM.match(line) else line):
                 target = code_path(m.group(1))
                 if target:
                     spans += 1
@@ -597,8 +599,15 @@ def inherited(root: Path) -> list[tuple[str, int]]:
     above = list(root.parents)
     found = [folder / name for folder in above for name in CLAUDE_FILES if (folder / name).is_file()]
     if not found and not any((root / name).is_file() for name in CLAUDE_FILES):
-        found = [folder / name for folder in above for name in ("AGENTS.md", ".claude/AGENTS.md") if (folder / name).is_file()]
-    names = [os.path.relpath(path, root).replace("\\", "/") for path in found]
+        found = [folder / "AGENTS.md" for folder in above if (folder / "AGENTS.md").is_file()]
+    names = []
+    for path in found:
+        near = os.path.relpath(path, root).replace("\\", "/")
+        try:
+            far = "~/" + path.relative_to(Path.home()).as_posix()
+        except ValueError:
+            far = path.as_posix()
+        names.append(near if near.count("../") <= 2 else far)
     home = os.environ.get("CLAUDE_CONFIG_DIR")
     user = (Path(home) if home else Path.home() / ".claude") / "CLAUDE.md"
     if user.is_file() and user.resolve() not in {path.resolve() for path in found}:

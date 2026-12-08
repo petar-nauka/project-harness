@@ -12,6 +12,7 @@ Standard library only.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -21,8 +22,8 @@ REPO = Path(__file__).resolve().parent.parent
 failed = []
 
 
-def run(*args: str, cwd: Path | None = None) -> tuple[int, str]:
-    done = subprocess.run([sys.executable, *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+def run(*args: str, cwd: Path | None = None, env: dict | None = None) -> tuple[int, str]:
+    done = subprocess.run([sys.executable, *args], cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8")
     return done.returncode, done.stdout + done.stderr
 
 
@@ -32,6 +33,16 @@ def expect(name: str, ok: bool, detail: str = "") -> None:
         failed.append(name)
         if detail:
             print("        " + detail.strip().replace("\n", "\n        ")[-600:])
+
+
+def git_repo(folder: Path) -> None:
+    """A git repository in folder; without git, only the .git folder that marks one."""
+    try:
+        if subprocess.run(["git", "init", "-q", str(folder)], capture_output=True).returncode == 0:
+            return
+    except OSError:
+        pass
+    (folder / ".git").mkdir(exist_ok=True)
 
 
 def main() -> int:
@@ -86,6 +97,56 @@ def main() -> int:
         expect("survey writes a draft index", code == 0 and (work / "index.md").read_text(encoding="utf-8").count("| S0") >= 60, out)
         code, out = run(str(scripts / "check.py"), "--root", str(work / "empty-nothing"))
         expect("check says that nothing was checked for a folder that does not exist (exit 2)", code == 2, out)
+
+        # A real project that never heard of the standard: a workstream folder inside a larger one,
+        # .gitignore above it, NEXT-STEPS.md with a hyphen, paths in code spans, CLAUDE.md files above.
+        top = work / "real"
+        sub = top / "workstream"
+        (sub / "docs").mkdir(parents=True)
+        git_repo(top)
+        (top / ".gitignore").write_text("*.env\n", encoding="utf-8")
+        (top / "CLAUDE.md").write_text("# Above\n\nRules for every workstream below this folder.\n", encoding="utf-8")
+        (sub / "CLAUDE.md").write_text(
+            "# Workstream\n\nRead `docs/here.md` (at `docs/here.md:3`), `workstream/docs/here.md` and `../CLAUDE.md`, "
+            "`deep/note.md` (written from docs/), then `docs/gone.md`.\nNot paths: `<task>/task.md`, "
+            "`docs.example.com/a.pdf`, `items_*.json`, `Next.js`, `~/.claude/CLAUDE.md`, `C:/Users/x.md`, `…/a.png`.\n",
+            encoding="utf-8")
+        (sub / "docs" / "here.md").write_text("# Here\n", encoding="utf-8")
+        (sub / "docs" / "deep").mkdir()
+        (sub / "docs" / "deep" / "note.md").write_text("# Note\n", encoding="utf-8")
+        (sub / "NEXT-STEPS.md").write_text("# Open\n\n- one thing\n", encoding="utf-8")
+        (sub / ".env").write_text("KEY=1\n", encoding="utf-8")
+        config_dir = work / "config"
+        config_dir.mkdir()
+        (config_dir / "CLAUDE.md").write_text("# Global\n\nRules for every project on this machine.\n", encoding="utf-8")
+        env = {**os.environ, "CLAUDE_CONFIG_DIR": str(config_dir)}
+        code, out = run(str(scripts / "check.py"), "--root", str(sub), "--json", env=env)
+        report = json.loads(out) if out.strip().startswith("{") else {}
+        lines = [text for _, text in report.get("lines", [])]
+        missing = [text for text in lines if text.startswith("not found")]
+        expect("check reads paths in code spans and names only the missing one",
+               len(missing) == 1 and "docs/gone.md" in missing[0], "\n".join(lines) or out)
+        expect("check finds NEXT-STEPS.md as the file for what is open now",
+               any(name == "NEXT-STEPS.md" for name, _ in report.get("session_start", []))
+               and not any("no file for what is open now" in text for text in lines), "\n".join(lines) or out)
+        expect("check sees that a .gitignore above the folder ignores .env",
+               ".env is ignored by git" in lines and not any("no .gitignore" in text for text in lines), "\n".join(lines) or out)
+        inherited = [name for name, _ in report.get("inherited", [])]
+        expect("check counts the CLAUDE.md files above the folder and the global one at session start",
+               "../CLAUDE.md" in inherited and any(name.endswith("CLAUDE.md") and "config" in name for name in inherited)
+               and report.get("inherited_tokens", 0) > 0, out)
+        code, out = run(str(scripts / "check.py"), "--root", str(sub), env=env)
+        expect("check prints what Claude Code loads from above the folder", "\nABOVE" in out, out)
+
+        leaky = work / "leaky"
+        leaky.mkdir()
+        git_repo(leaky)
+        (leaky / ".gitignore").write_text("*.log\n", encoding="utf-8")
+        (leaky / "AGENTS.md").write_text("# Leaky\n\nNo links here.\n", encoding="utf-8")
+        (leaky / ".env").write_text("KEY=1\n", encoding="utf-8")
+        code, out = run(str(scripts / "check.py"), "--root", str(leaky), env=env)
+        expect("check fails a .env that git does not ignore (exit 1)", code == 1 and "does not" in out and ".env" in out, out)
+        expect("check says that nothing was checked when a folder has no links (E5)", "nothing was checked" in out, out)
 
     print(f"\n{'All expectations hold.' if not failed else str(len(failed)) + ' failed: ' + '; '.join(failed)}")
     return 1 if failed else 0

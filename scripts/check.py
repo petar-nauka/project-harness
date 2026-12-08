@@ -385,11 +385,27 @@ def code_path(span: str) -> str | None:
     return span if EXTENSION.search(parts[-1]) else None
 
 
-def found_upwards(source: Path, target: str) -> bool:
-    """True if target exists from the folder of source or from any folder above it.
+def repo_chain(root: Path) -> list[Path]:
+    """root and the folders above it up to the top of its repository (the first with .git); only root outside one."""
+    chain = []
+    for folder in (root, *root.parents):
+        chain.append(folder)
+        if (folder / ".git").exists():
+            return chain
+    return [root]
 
-    Paths in code are often written from the project root, or from a larger folder the project sits in."""
-    return any((folder / target).exists() for folder in (source.parent, *source.parent.parents))
+
+def found_upwards(source: Path, target: str, top: Path) -> bool:
+    """True if target exists from the folder of source or from a folder above it, up to top.
+
+    Paths in code are often written from the project root, or from a larger folder the project sits in.
+    Above the top of the repository, a file of the same name is someone else's, such as ~/.claude/settings.json."""
+    for folder in (source.parent, *source.parent.parents):
+        if (folder / target).exists():
+            return True
+        if folder == top:
+            return False
+    return False
 
 
 def path_ends(root: Path) -> set[str]:
@@ -418,7 +434,7 @@ def check_links(root: Path, config: dict, report: Report) -> None:
         report.note(f"{len(config['unprocessed_dirs'])} folders are declared unprocessed in harness.json and are not checked: "
                     + ", ".join(config["unprocessed_dirs"]))
     broken, case, checked = [], [], 0
-    missing, spans = [], 0
+    missing, spans, top = [], 0, repo_chain(root)[-1]
 
     def link(source: Path, target: str) -> None:
         nonlocal checked
@@ -446,7 +462,7 @@ def check_links(root: Path, config: dict, report: Report) -> None:
                 target = code_path(m.group(1))
                 if target:
                     spans += 1
-                    if not found_upwards(f, target):
+                    if not found_upwards(f, target, top):
                         missing.append((f"{f.relative_to(root).as_posix()}: {m.group(1)}", tail(target)))
     if missing:
         ends = path_ends(root)
@@ -545,14 +561,7 @@ def git_ignored(root: Path, paths: list[str]) -> set[str] | None:
 def gitignore_lines(root: Path) -> list[str] | None:
     """The lines of every .gitignore from root up to the top of its repository (only root's own outside one).
     None when there is no .gitignore."""
-    chain = []
-    for folder in (root, *root.parents):
-        chain.append(folder)
-        if (folder / ".git").exists():
-            break
-    else:
-        chain = [root]
-    files = [folder / ".gitignore" for folder in chain if (folder / ".gitignore").is_file()]
+    files = [folder / ".gitignore" for folder in repo_chain(root) if (folder / ".gitignore").is_file()]
     return [line.strip() for f in files for line in read(f).splitlines()] if files else None
 
 

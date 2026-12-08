@@ -150,6 +150,18 @@ def main() -> int:
         expect("check fails a .env that git does not ignore (exit 1)", code == 1 and "does not" in out and ".env" in out, out)
         expect("check says that nothing was checked when a folder has no links (E5)", "nothing was checked" in out, out)
 
+        # A path in code counts as found above the project only inside the same repository:
+        # the .claude/settings.json in someone's home folder is not the one the project means.
+        outer = work / "outer"
+        (outer / ".claude").mkdir(parents=True)
+        (outer / ".claude" / "settings.json").write_text("{}\n", encoding="utf-8")
+        alone = outer / "alone"
+        alone.mkdir()
+        (alone / "AGENTS.md").write_text("# Alone\n\nThe hooks are in `.claude/settings.json`.\n", encoding="utf-8")
+        code, out = run(str(scripts / "check.py"), "--root", str(alone), env=env)
+        expect("check looks above the project for a path only up to the top of its repository",
+               "not found" in out and ".claude/settings.json" in out, out)
+
     print(f"\n{'All expectations hold.' if not failed else str(len(failed)) + ' failed: ' + '; '.join(failed)}")
     return 1 if failed else 0
 

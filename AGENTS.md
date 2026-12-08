@@ -51,7 +51,7 @@ A rule change is complete only when every place that carries it agrees:
 5. **The templates** in `templates/`, if a new project should get the rule.
 6. **The example**: copy any changed script into `examples/tidewater-lab/checks/`. The self-test fails if the copies differ.
 7. **The record**: an entry under "Unreleased" in `CHANGELOG.md`, with the reason.
-8. **The pages**: `README.md` and `README.bg.md` if what a reader sees has changed. The two say the same thing.
+8. **The pages**: `README.md` if what a reader sees has changed, and `README.bg.md`, which explains the idea in Bulgarian: it is a summary, not a translation, but its facts and numbers match the English page.
 
 Removing a rule follows the same steps. Rule G3 applies here: a rule that never fired, or a check that never fails, is a candidate for removal.
 

@@ -82,7 +82,7 @@ Two more places belong to none of the four: `work/`, with one folder per task, a
 
 A project conforms to a level when `python checks/check.py` reports no failure, every rule of that level and below is either followed or listed as a written exception, and, at level 3, the walk test has been run once with an agent that had never seen the folder.
 
-The check covers A1, A2, A3, A5, A7, B2, B3, B7, E2, E5, F1 and F3. The other rules need a reader: the walk test for A4, A6, B1 and G2, and the owner for the rest.
+The check covers A1, A2, A3, A5, A7, B2, B3, E2, E5, F1 and F3, and parts of A4 (the length of each router) and B6 (dates in the entry file). It honours B7 by leaving the folders declared unprocessed out of its link check, but cannot tell whether the entry file names them. `keep_out.py` checks the texts themselves against F3. The other rules need a reader: the walk test for A4, A6, B1 and G2, and the owner for the rest.
 
 ## What this standard does not cover
 

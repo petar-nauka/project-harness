@@ -74,6 +74,16 @@ Each rule in the standard is there because something happened. These notes come 
 
 **30. A second model read the same rules and behaved differently.** *Rule G2: the walk test, and the same two or three test tasks for every model.*
 
+## The checks themselves
+
+These three came from the first outside tests of this repository, in December 2026.
+
+**31. The last guard before a text left said "clean" when it could not read the text.** The keep-out check found nothing in a name written in a UTF-16 file, in Markdown italics, split by an HTML tag, broken by a zero-width space or separated by a tab in a Word file. Every case returned the same code as a clean text. *Rule E5: a check that cannot read its input says so; and a text is made plain before it is compared.*
+
+**32. A session-start hook failed in silence.** On Windows `python` was missing, and the `exit 0` meant to keep a failing hook from blocking the session hid the failure as well. The session started as if the check had passed. *A hook exits 0 but says what did not run; see [layers](layers.md).*
+
+**33. The repository of the standard failed its own check.** The first thing an outside reader did was run `check.py` on the repository itself, and it stopped for want of an entry file. Once it had one, the new check of paths in code spans reported nine example paths in the reference pages as missing. *The repository follows level 1; rule A3 lets a page of example paths be written down as an exception.*
+
 ## What did not need a rule
 
 - **Numbered stage folders.** The work was organised by mode, not as one pipeline. Renaming folders would have broken the paths that skills and other agents held, for little gain.

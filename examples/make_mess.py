@@ -127,7 +127,8 @@ def main() -> int:
         )
     rules.append("\n## Facts\n\n" + "".join(
         f"- Partner {n} joined in month {n}; their contact changed on {n:02d}.05.2026; the old address still appears in two reports.\n" for n in range(1, 25)))
-    rules.append("\n## Files\n\n" + "".join(f"- `reports/Report_Q1_v{n}.docx`: version {n}, status: in progress\n" for n in range(1, 5)))
+    rules.append("\n## Files\n\n" + "".join(f"- `reports/Report_Q1_v{n}.docx`: version {n}, status: in progress\n" for n in range(1, 5))
+                 + "- `docs/price-list-2025.md`: the prices to quote, status: final\n")  # a file that was renamed long ago
     put("CLAUDE.md", "".join(rules), 3)
     progress = ["# PROGRESS\n\n"]
     for i in range(150):

@@ -2,6 +2,22 @@
 
 What changed in each release of this repository, and why. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), so the newest release comes first; release numbers follow [Semantic Versioning](https://semver.org/). The standard carries its own version: release 0.1.0 carries the Project Harness Standard 0.1.
 
+## [0.2.1] - 2026-12-08
+
+Fixes from the first outside test of 0.2, on a software repository with one agent and a second on the way (field note 48). The standard does not change.
+
+### Fixed
+
+- `check.py` no longer takes a `CHANGELOG.md` that lists releases for the agents' log in a folder without `harness.json`, and does not count it as a second log beside `PROGRESS.md`. Reason: the check warned that a public changelog of 228 KB was over the log's budget.
+- Paths in code in the log and in a list of releases are history and are no longer looked for. Reason: 1,052 "missing" paths, most of them files as they were named in older versions.
+
+### Added
+
+- When most broken links sit in one folder, the check says so and points to `generated_dirs`. Reason: 15 of 17 broken links were in one folder of generated reports.
+- Text files over 100 KB anywhere outside the archive are named, with the advice to give them a table of contents with line ranges or split them (A4). Reason: the real weight of the project, files of 2 MB, 454 KB and 407 KB that agents read in pieces, did not appear in the report.
+- `survey.py` shows identical data files (databases, tables, exports) apart from identical documents, and asks before any of them moves: a copy of data is often a deliberate snapshot. Reason: 334 MB of "copies" were mostly database and JSONL files.
+- `README.md` and `README.bg.md` open with what is new in 0.2.
+
 ## [0.2.0] - 2026-12-08
 
 Standard 0.2. Everything here comes from moving one large working project to the standard: what the migration needed and did with throwaway scripts, the mistakes that code would have caught and attention did not, and the numbers. The field notes 34 to 47 tell each case.
@@ -67,5 +83,6 @@ The first public release.
 - `README.md`: the example output shows the current report, and the scripts that write files are named as such. `STANDARD.md`: the list of rules the check covers matches the code.
 - Workflow: one job's failure no longer cancels the others, a job stops after 15 minutes, and the actions run on Node.js 24.
 
+[0.2.1]: https://github.com/petar-nauka/project-harness/releases/tag/v0.2.1
 [0.2.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.2.0
 [0.1.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.1.0

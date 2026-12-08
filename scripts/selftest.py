@@ -234,6 +234,39 @@ def field_checks(work: Path, scripts: Path, env: dict) -> None:
                str(lines_of))
 
 
+def outside_test(work: Path, scripts: Path) -> None:
+    """What the first outside test of 0.2 showed (field note 48): a software repository with a list of releases,
+    generated reports with broken links, large text files, and copies of data."""
+    releases = "# Changelog\n\n" + "".join(f"## [1.{i}.0] - 2026-11-{10 + i}\n\n- moved `old/module{i}.py` to `src/`\n\n"
+                                           for i in range(8)) + "x" * 45000
+    reports = {f"Claude outputs/audit-{i}.md": f"# Audit {i}\n\n[data](audit-{i}.xlsx)\n" for i in range(6)}
+    root = project(work / "software", {
+        "CLAUDE.md": "# Repo\n\nRules.\n", "PROGRESS.md": "# Progress\n\n## 2026-12-01\n\n- did a thing\n",
+        "CHANGELOG.md": releases, "docs/volume-1.md": "# Volume 1\n\n" + "A paragraph of the book.\n" * 6000,
+        **reports})
+    (root / "AGENTS.md").unlink()
+    code, lines, out = check_lines(scripts, root)
+    text = "\n".join(lines)
+    expect("check does not count a list of releases as a second log beside PROGRESS.md",
+           "PROGRESS.md: " in text and "two homes" not in text and "CHANGELOG.md:" not in text, text or out)
+    (root / "PROGRESS.md").unlink()
+    code, lines, out = check_lines(scripts, root)
+    text = "\n".join(lines)
+    expect("check does not take a list of releases for the agents' log", "is a list of releases" in text
+           and "over 40 KB" not in text, text or out)
+    expect("check does not look for the old paths that a changelog names", "old/module" not in text, text or out)
+    expect("check says when most broken links sit in one folder", "6 of the 6 broken links are in Claude outputs/" in text,
+           text or out)
+    expect("check names a large text file that agents read in pieces", "docs/volume-1.md" in text and "table of contents" in text,
+           text or out)
+    code, out = run(str(scripts / "survey.py"), "--root", str(root))
+    data = project(work / "data-copies", {"db/snapshot.sqlite": "rows\n", "backup/snapshot.sqlite": "rows\n",
+                                          "notes.md": "same\n", "old/notes.md": "same\n"})
+    code, out = run(str(scripts / "survey.py"), "--root", str(data))
+    expect("survey shows copies of data apart from copies of documents",
+           "DATA COPIES: 1 groups" in out and "COPIES: 1 groups of documents" in out, out[-800:])
+
+
 def migration_scripts(work: Path, scripts: Path) -> None:
     """freeze, carry_open, verify_quotes, move_text and rotate_log on a small old project."""
     old = project(work / "migrate", {
@@ -563,6 +596,7 @@ def main() -> int:
                code == 0 and "by a written exception" in out, out)
 
         field_checks(work, scripts, env)
+        outside_test(work, scripts)
         migration_scripts(work, scripts)
 
         code, out = run(str(scripts / "check.py"), "--root", str(REPO), "--strict")

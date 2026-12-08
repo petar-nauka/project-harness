@@ -108,6 +108,8 @@ The letters in brackets are the rules of the standard. Token counts are rough es
 
 ```
 STANDARD.md            the rules
+AGENTS.md              for contributors: how to add or change a rule; the repository passes its own check
+CHANGELOG.md           what changed in each release, and why
 SKILL.md               the skill: set up, audit, migrate, grow
 references/
   system-files.md      each file: its job, its budget, what it never holds
@@ -139,7 +141,7 @@ examples/
 
 ## Status
 
-Version 0.1. The rules come from daily use in four projects; the scripts and the templates are new. `scripts/selftest.py` tests them, and a workflow runs it on Linux, Windows and macOS at every push. On Windows, use `py` where these pages say `python` if that is how Python is started there. Expect changes. Rule G3 applies to the standard too: a rule that never fires will be removed.
+Version 0.1. The rules come from daily use in four projects; the scripts and the templates are new. `scripts/selftest.py` tests them, and a workflow runs it on Linux, Windows and macOS at every push. On Windows, use `py` where these pages say `python` if that is how Python is started there. Releases and their notes are in [CHANGELOG.md](CHANGELOG.md). Expect changes. Rule G3 applies to the standard too: a rule that never fires will be removed.
 
 ## Licence
 

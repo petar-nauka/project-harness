@@ -20,7 +20,9 @@ What is checked, with the rule of STANDARD.md in brackets:
   links      every relative markdown link and @import resolves; letter case matches the disk (A7).
              A file path in an inline code span (`docs/rules.md`, `docs/rules.md:42`) is looked for from its
              file's folder upwards; a missing one is a warning, since a mention is not always a link.
-             Folders and open checklist items ("- [ ]", work still to come) are left alone.
+             Folders and open checklist items ("- [ ]", work still to come) are left alone. A page whose paths
+             are examples, such as one that describes another project, is named in "exceptions" in harness.json
+             with "rule": "A7" and a reason; its missing paths are then reported as examples (A3).
              Folders listed as "unprocessed_dirs" in harness.json (a pile not sorted yet) are skipped
   work       every task folder has a contract and a verdict with a valid first line (E2)
   folders    every folder named in "contract_dirs" states its job in a README.md (A5); routers stay short (A4)
@@ -235,9 +237,13 @@ def outside_fences(text: str):
             yield line
 
 
-def exception_for(config: dict, name: str) -> str | None:
+def exception_for(config: dict, name: str, rule: str | None = None) -> str | None:
+    """The written exception for a file (A3). With rule, only an entry that names that rule;
+    without, an entry for a budget: one that names no rule, or a rule other than A7."""
     for item in config.get("exceptions", []):
-        if item.get("file") == name:
+        if item.get("file") != name:
+            continue
+        if (item.get("rule") == rule) if rule else item.get("rule") != "A7":
             return f'{item.get("reason", "no reason given")} ({item.get("date", "no date")})'
     return None
 
@@ -464,9 +470,12 @@ def check_links(root: Path, config: dict, report: Report) -> None:
                     spans += 1
                     if not found_upwards(f, target, top):
                         missing.append((f"{f.relative_to(root).as_posix()}: {m.group(1)}", tail(target)))
+    excused = []
     if missing:
         ends = path_ends(root)
         missing = [item for item, end in missing if end not in ends]
+        excused = [item for item in missing if exception_for(config, item.split(": ", 1)[0], "A7")]
+        missing = [item for item in missing if item not in excused]
 
     summary = f"{checked} link{'' if checked == 1 else 's'} in {len(files)} files"
     if not checked and not spans:
@@ -490,7 +499,11 @@ def check_links(root: Path, config: dict, report: Report) -> None:
         if len(missing) > 40:
             report.note(f"... and {len(missing) - 40} more")
     elif spans:
-        report.ok(f"{spans} path{'' if spans == 1 else 's'} in code spans, all found")
+        report.ok(f"{spans} path{'' if spans == 1 else 's'} in code spans, all found"
+                  + (f" or in files that name paths as examples" if excused else ""))
+    if excused:
+        named = sorted({item.split(": ", 1)[0] for item in excused})
+        report.note(f"{len(excused)} paths in code spans are examples, by a written exception (A3, A7): {', '.join(named)}")
 
 
 def check_work(root: Path, config: dict, report: Report) -> None:

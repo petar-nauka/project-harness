@@ -4,7 +4,7 @@
     python scripts/selftest.py
 
 It builds projects at the three levels and with another naming set, builds the messy example
-folder, and runs the checks on all of them and on the filled example. Everything happens in a
+folder, and runs the checks on all of them, on the filled example and on this repository. Everything happens in a
 temporary folder that is removed at the end. Exit code 0 if every expectation holds.
 Standard library only.
 """
@@ -161,6 +161,21 @@ def main() -> int:
         code, out = run(str(scripts / "check.py"), "--root", str(alone), env=env)
         expect("check looks above the project for a path only up to the top of its repository",
                "not found" in out and ".claude/settings.json" in out, out)
+
+        examples = work / "examples-page"
+        run(str(scripts / "init.py"), str(examples), "--level", "1")
+        (examples / "guide.md").write_text("Another project keeps its rules in `rules/house.md`.\n", encoding="utf-8")
+        code, out = run("checks/check.py", "--strict", cwd=examples)
+        expect("check warns about a path in code that names a file nowhere in the folder", code == 1 and "rules/house.md" in out, out)
+        config = json.loads((examples / "harness.json").read_text(encoding="utf-8"))
+        config["exceptions"].append({"file": "guide.md", "rule": "A7", "reason": "describes another project", "date": "2026-12-08"})
+        (examples / "harness.json").write_text(json.dumps(config), encoding="utf-8")
+        code, out = run("checks/check.py", "--strict", cwd=examples)
+        expect("check reports a page of example paths as examples once the exception is written (A3)",
+               code == 0 and "by a written exception" in out, out)
+
+        code, out = run(str(scripts / "check.py"), "--root", str(REPO), "--strict")
+        expect("the repository passes its own check", code == 0, out)
 
     print(f"\n{'All expectations hold.' if not failed else str(len(failed)) + ' failed: ' + '; '.join(failed)}")
     return 1 if failed else 0

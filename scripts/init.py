@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start a project from the templates, Project Harness standard 0.1.
+"""Start a project from the templates, Project Harness standard 0.2.
 
     python init.py DEST --level 1|2|3 [--project "Name"] [--owner "Name"] [--gemini] [--names FILE.json]
 
@@ -8,14 +8,20 @@ and copies the check scripts into the checks folder. It writes only files that d
 and lists the ones it skipped, so it is safe to run on a folder that already has content, and
 to run again with a higher level when a project grows.
 
-  level 1  one entry file, a pointer, "now", a log, decisions, the check
-  level 2  adds a plan, a knowledge router with templates, guides, folder contracts, a session-start hook
+  level 1  one entry file, a pointer, "now", a log, decisions, the check, and a session-start hook
+           that runs the check and the trend
+  level 2  adds a plan, a task list, a knowledge router with templates, guides, folder contracts
   level 3  adds Step 0 and modes, lessons and reviews, task folders with contract and verdict,
            an inbox, a keep-out list, a skills catalogue and the walk test
 
 --names FILE.json renames folders and files, for a team that works in another language:
 {"knowledge": "znaniya", "lessons.md": "uroci.md", ...}. The names are replaced in the paths and
 inside the copied files. A key named "_comment" is ignored. See references/naming.md.
+--names claude-classic (or another name of a file scripts/names-*.json) takes a set that comes with
+the scripts. claude-classic keeps the names many Claude Code users already have: CLAUDE.md as the
+entry file, NEXT_STEPS.md for what is open, PROGRESS.md for the log. Then CLAUDE.md is the entry file
+and no pointer is written, and harness.json records the choice as an exception to rule A1, with a date
+for its review.
 Standard library only.
 """
 
@@ -33,8 +39,8 @@ TEMPLATES = HERE.parent / "templates"
 
 LEVELS = {
     1: ["AGENTS.md", "CLAUDE.md", "NOW.md", "LOG.md", "harness.json", ".gitignore", ".env.example",
-        "memory/decisions.md"],
-    2: ["PLAN.md", ".claude/settings.json", "memory/README.md",
+        "memory/decisions.md", ".claude/settings.json"],
+    2: ["PLAN.md", "TASKS.md", "memory/README.md",
         "knowledge/README.md", "knowledge/traps.md", "knowledge/_templates/core.md",
         "knowledge/_templates/section.md", "knowledge/sources/README.md",
         "guides/README.md", "guides/harness-work.md", "checks/README.md"],
@@ -43,9 +49,11 @@ LEVELS = {
         "work/README.md", "work/_templates/task.md", "work/_templates/verdict.md",
         "inbox/README.md", "skills/README.md"],
 }
-SCRIPTS = {1: ["check.py"], 2: [], 3: ["keep_out.py", "new_task.py"]}
+SCRIPTS = {1: ["check.py", "trend.py"], 2: [], 3: ["keep_out.py", "new_task.py"]}
 CONTRACT_DIRS = {1: [], 2: ["knowledge", "guides", "checks", "memory"], 3: ["work", "inbox", "skills"]}
 SOURCE_NAME = {".gitignore": "gitignore.txt"}  # a real .gitignore inside templates/ would hide templates from git
+POINTER_ROW = "| `CLAUDE.md` | A pointer that loads this file for Claude Code"  # the folder map row of the pointer
+A1_REVIEW_DAYS = 90
 PATHLIKE = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)+[\w.-]*|[\w-]+\.(?:md|txt|json))(?![\w-])")
 
 
@@ -87,14 +95,18 @@ def main() -> int:
     parser.add_argument("--project", default="{{PROJECT}}", help="project name")
     parser.add_argument("--owner", default="{{OWNER}}", help="the person who approves")
     parser.add_argument("--gemini", action="store_true", help="add a GEMINI.md pointer")
-    parser.add_argument("--names", type=Path, help="JSON file that maps the default names to yours")
+    parser.add_argument("--names", help="JSON file that maps the default names to yours, or the name of a set in "
+                                         "scripts/names-*.json, such as claude-classic")
     args = parser.parse_args()
 
     if args.dest.exists() and not args.dest.is_dir():
         print(f"{args.dest} is a file, not a folder. Give the folder where the project lives, or a new one. Nothing was written.")
         return 2
+    names_file = Path(args.names) if args.names else None
+    if names_file and not names_file.is_file() and (HERE / f"names-{args.names}.json").is_file():
+        names_file = HERE / f"names-{args.names}.json"
     try:
-        names = json.loads(args.names.read_text(encoding="utf-8-sig")) if args.names else {}
+        names = json.loads(names_file.read_text(encoding="utf-8-sig")) if names_file else {}
     except (OSError, ValueError) as error:
         print(f"The naming file {args.names} cannot be read: {error}. Nothing was written.")
         return 2
@@ -102,9 +114,13 @@ def main() -> int:
     wanted = [name for level in range(1, args.level + 1) for name in LEVELS[level]]
     if args.gemini:
         wanted.append("GEMINI.md")
+    claude_entry = rename("AGENTS.md", names) == "CLAUDE.md"  # the entry file is CLAUDE.md: no pointer beside it
+    if claude_entry:
+        wanted.remove("CLAUDE.md")
+    today = datetime.date.today()
     scripts = [name for level in range(1, args.level + 1) for name in SCRIPTS[level]]
     fill = {"{{PROJECT}}": args.project, "{{OWNER}}": args.owner,
-            "{{DATE}}": datetime.date.today().isoformat(), "{{LEVEL}}": str(args.level)}
+            "{{DATE}}": today.isoformat(), "{{LEVEL}}": str(args.level)}
 
     written, skipped = [], []
 
@@ -126,6 +142,14 @@ def main() -> int:
             config = json.loads(text)
             config["level"] = args.level
             config["pointers"] = ["CLAUDE.md", "GEMINI.md"] if args.gemini else ["CLAUDE.md"]
+            if claude_entry:
+                config["pointers"].remove("CLAUDE.md")
+                config["exceptions"].append({
+                    "file": "AGENTS.md", "rule": "A1",
+                    "reason": "Only Claude Code reads the rules here, and the names follow the owner's global "
+                              "instruction file (init.py --names)",
+                    "date": today.isoformat(),
+                    "review_by": (today + datetime.timedelta(days=A1_REVIEW_DAYS)).isoformat()})
             config["contract_dirs"] = [d for level in range(1, args.level + 1) for d in CONTRACT_DIRS[level]]
             if args.level < 3:
                 for key in ("work_dirs", "task_file", "verdict_file", "task_templates", "keep_out_list", "internal_dirs"):
@@ -133,6 +157,8 @@ def main() -> int:
             text = json.dumps(rename_in_json(config, names), indent=2, ensure_ascii=False) + "\n"
         else:
             text = strip_levels(text, args.level)
+            if claude_entry:
+                text = "".join(line for line in text.splitlines(keepends=True) if not line.startswith(POINTER_ROW))
             for key, value in fill.items():
                 text = text.replace(key, value)
             text = rename_in_text(text, names)

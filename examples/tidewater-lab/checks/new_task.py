@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start a task folder from the templates, Project Harness standard 0.1.
+"""Start a task folder from the templates, Project Harness standard 0.2.
 
     python new_task.py "open day news" [--project saltmarsh] [--dir work]
 

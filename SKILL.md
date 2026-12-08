@@ -23,7 +23,7 @@ Five jobs. Find which one the request is, then follow that section.
 - **The owner decides.** Propose before you create, move or change. Show the list of files and wait for "yes". Nothing is deleted; old versions go to `_archive/`.
 - **Smallest level that fits.** Do not build level 3 for a level 1 project. If unsure between two levels, take the lower one and name the trigger that would raise it.
 - **Their content, their words.** The templates give structure. The project's facts, rules and names come from the owner or from the project's files, never from you. A field you cannot fill stays as a visible placeholder.
-- **Scripts are read-only** except `init.py` and `new_task.py`, which only create files that do not exist, and `survey.py --index`, which writes the one file you name.
+- **Scripts are read-only** except `init.py`, `new_task.py`, `freeze.py` and `carry_open.py`, which only create files that do not exist; `survey.py --index`, which writes the one file you name; `trend.py --save`, which adds one line a day to `history.jsonl` in the project's `.harness` folder; and `move_text.py` and `rotate_log.py`, which write only with `--apply`, after their checks pass.
 - **Without a shell,** do by hand what the scripts do: copy the templates listed for the level in `scripts/init.py`, and check the items listed at the top of `scripts/check.py`.
 - **Work inside the folder you were given.** Global tool files (`~/.claude/`, `~/.gemini/`, `~/.codex/`) are outside it: report what you find there and change them only when the owner asks for that change.
 
@@ -32,7 +32,7 @@ Five jobs. Find which one the request is, then follow that section.
 1. **Ask what is needed to pick the level,** in one message, only what the files do not already answer: What does the project produce, and for whom? How long will it run? Which agents or tools will work in it? Does a person other than the owner review the output? Does anything leave the building: published, or sent outside? Is there material that must stay internal?
 2. **Pick the level** with [references/levels.md](references/levels.md) and say why in one sentence.
 3. **Pick the names and the language** with [references/naming.md](references/naming.md). Default: English names. Ask only if the project's other files are clearly in another language.
-4. **Create the files:** `python scripts/init.py DEST --level N --project "..." --owner "..."`, with `--gemini` if Gemini CLI will be used and `--names FILE` for another naming set.
+4. **Create the files:** `python scripts/init.py DEST --level N --project "..." --owner "..."`, with `--gemini` if Gemini CLI will be used and `--names FILE` for another naming set. If the owner's global `CLAUDE.md` asks for `CLAUDE.md`, `NEXT_STEPS.md` and `PROGRESS.md` in every project and only Claude Code will work here, use `--names claude-classic` ([references/naming.md](references/naming.md)).
 5. **Fill the entry file with the owner:** the first paragraph, the folder map, the hard rules, the table "what you do alone and where you stop". Delete every row and rule that does not apply. An entry file full of placeholders is worse than a short one.
 6. **Run** `python checks/check.py` in the project. No failure.
 7. **Test with a fresh agent:** a new session, one question: "What is this project, what must you never do here, and which files told you?" Fix the files until the answer is right.
@@ -58,17 +58,18 @@ Never choose a true copy yourself, and never tidy the pile "while you are there"
    - a second copy of the project or of a skill (B5);
    - "ready" or "done" written by an agent about its own work (E1);
    - secrets, internal material next to public material (F1, F2).
-3. Check the layers above the project with [references/layers.md](references/layers.md): is there a pointer file, does a global file ask for something the project replaced, do installed skills share names with project skills? Read global files only if the owner gives access; otherwise list the questions for the owner.
+3. Check the layers above the project with [references/layers.md](references/layers.md): is there a pointer file, does a global file ask for something the project replaced, do installed skills share names with project skills? `check.py --layers` measures what the tool adds (settings folders, hooks, plugins, skills, memory) without printing content. Read global files only if the owner gives access; otherwise list the questions for the owner.
 4. **Report:** the level the project is at now, the findings in order of cost (what every session pays first), and for each the rule, the evidence (file and line or size) and the smallest fix. End with what you did not check.
 
 Do not fix during an audit. The owner chooses what to act on.
 
 ## Migrate
 
-Follow [references/migration.md](references/migration.md) step by step. The two steps that matter most:
+Follow [references/migration.md](references/migration.md) step by step. The three steps that matter most:
 
-- **Classify every paragraph** of the old entry file with the table "Where does this sentence go?" in [references/system-files.md](references/system-files.md), and give the owner the map before moving anything.
-- **Carry the open items** out of every state file before its older part is archived, and list them in the report.
+- **Classify every paragraph** of the old entry file with the table "Where does this sentence go?" in [references/system-files.md](references/system-files.md), and give the owner the map before moving anything. Write the map so that `move_text.py` can execute it: the approved table is what moves.
+- **Carry the open items** out of every state file before its older part is archived. If they do not fit in `NOW.md`, carry all of them with `carry_open.py`, review each with a quotation, and check the quotations with `verify_quotes.py`. Never close an item on a paraphrase.
+- **Prove that nothing was lost:** `freeze.py` before, the coverage line of `move_text.py` and the byte-for-byte check of `rotate_log.py` during, and the walk test in a new process after.
 
 Migrate in sessions: freeze and map in the first, move in the second, check and walk test in the third. Stop at a boundary when a session grows long, and write in `NOW.md` where you stopped.
 
@@ -97,5 +98,5 @@ A longer explanation is the last resort. Usually the fix is to move a file, spli
 - [STANDARD.md](STANDARD.md): the rules.
 - [references/](references/): system files, levels, from a mess, migration, layers, naming, field notes. Read one when a step sends you there.
 - [templates/](templates/): the system files. `init.py` copies them; open one directly to see its form.
-- [scripts/](scripts/): `survey.py`, `init.py`, `check.py`, `keep_out.py`, `new_task.py`, `selftest.py`.
+- [scripts/](scripts/): `survey.py`, `init.py`, `check.py`, `trend.py`, `keep_out.py`, `new_task.py`; for a migration `freeze.py`, `carry_open.py`, `verify_quotes.py`, `move_text.py`, `rotate_log.py`; `selftest.py`.
 - [examples/tidewater-lab/](examples/tidewater-lab/): a small invented project, filled in. `examples/make_mess.py` builds a messy folder to practise on.

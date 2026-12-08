@@ -1,18 +1,38 @@
 {
-  "standard": "0.1",
+  "standard": "0.2",
   "level": 3,
   "entry": "AGENTS.md",
-  "pointers": ["CLAUDE.md"],
+  "pointers": [
+    "CLAUDE.md"
+  ],
   "now": "NOW.md",
   "log": "LOG.md",
-  "work_dirs": ["work"],
+  "task_list": "TASKS.md",
+  "work_dirs": [
+    "work"
+  ],
   "task_file": "task.md",
   "verdict_file": "verdict.md",
   "task_templates": "work/_templates",
-  "contract_dirs": ["knowledge", "guides", "checks", "memory", "work", "inbox", "skills"],
-  "archive_dirs": ["_archive"],
+  "contract_dirs": [
+    "knowledge",
+    "guides",
+    "checks",
+    "memory",
+    "work",
+    "inbox",
+    "skills"
+  ],
+  "archive_dirs": [
+    "_archive"
+  ],
   "unprocessed_dirs": [],
-  "internal_dirs": ["inbox", "knowledge/sources"],
+  "generated_dirs": [],
+  "declared_files": [],
+  "internal_dirs": [
+    "inbox",
+    "knowledge/sources"
+  ],
   "keep_out_list": "checks/keep-out.txt",
   "budgets": {
     "entry_lines": 150,
@@ -22,6 +42,11 @@
     "now_lines": 120,
     "now_kb": 12,
     "log_kb": 40,
+    "task_list_lines": 60,
+    "task_list_kb": 6,
+    "task_list_done": 30,
+    "root_file_kb": 20,
+    "backlog_days": 30,
     "router_lines": 100,
     "dated_statements": 10
   },

@@ -1,0 +1,6 @@
+{
+  "_comment": "The names many Claude Code users already have, for init.py --names claude-classic: CLAUDE.md is the entry file, NEXT_STEPS.md holds what is open, PROGRESS.md is the log. harness.json records the choice as an exception to rule A1. See references/naming.md.",
+  "AGENTS.md": "CLAUDE.md",
+  "NOW.md": "NEXT_STEPS.md",
+  "LOG.md": "PROGRESS.md"
+}

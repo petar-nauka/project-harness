@@ -13,7 +13,7 @@ How to write one:
 
 | Date | Decision | Reason | Who |
 |---|---|---|---|
-| {{DATE}} | The project follows the Project Harness Standard 0.1, level {{LEVEL}}. The working folder is the only copy in use. | One entry point for every agent; status and memory in files, independent of the model. | {{OWNER}} |
+| {{DATE}} | The project follows the Project Harness Standard 0.2, level {{LEVEL}}. The working folder is the only copy in use. | One entry point for every agent; status and memory in files, independent of the model. | {{OWNER}} |
 
 ## Proposed, awaiting confirmation
 

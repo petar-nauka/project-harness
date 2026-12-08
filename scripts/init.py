@@ -90,7 +90,14 @@ def main() -> int:
     parser.add_argument("--names", type=Path, help="JSON file that maps the default names to yours")
     args = parser.parse_args()
 
-    names = json.loads(args.names.read_text(encoding="utf-8-sig")) if args.names else {}
+    if args.dest.exists() and not args.dest.is_dir():
+        print(f"{args.dest} is a file, not a folder. Give the folder where the project lives, or a new one. Nothing was written.")
+        return 2
+    try:
+        names = json.loads(args.names.read_text(encoding="utf-8-sig")) if args.names else {}
+    except (OSError, ValueError) as error:
+        print(f"The naming file {args.names} cannot be read: {error}. Nothing was written.")
+        return 2
     names.pop("_comment", None)
     wanted = [name for level in range(1, args.level + 1) for name in LEVELS[level]]
     if args.gemini:

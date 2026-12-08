@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -218,6 +219,52 @@ def main() -> int:
         (bad / "text.md").write_text("Ivan Petrov\n", encoding="utf-8")
         code, out = run(str(scripts / "keep_out.py"), "text.md", cwd=bad)
         expect("keep_out says nothing was checked when harness.json is broken (exit 2)", code == 2, out)
+
+        # survey.py: JSON stays JSON, an existing index stops early, key files by name.
+        keys = work / "keys"
+        keys.mkdir()
+        for name in ("server.key", "cert.p8", "zoho_creds.py", ".env", ".env.sample", "notes.md"):
+            (keys / name).write_text("x\n", encoding="utf-8")
+        code, out = run(str(scripts / "survey.py"), "--root", str(keys), "--json", "--index", str(work / "keys-index.md"))
+        try:
+            numbers = json.loads(out)
+        except ValueError:
+            numbers = {}
+        expect("survey --json --index prints valid JSON that names the index", code == 0 and "index" in numbers, out[-400:])
+        found = set(numbers.get("secrets", []))
+        expect("survey finds server.key, cert.p8 and zoho_creds.py, and not .env.sample",
+               {"server.key", "cert.p8", "zoho_creds.py", ".env"} <= found and ".env.sample" not in found, out[-400:])
+        code, out = run(str(scripts / "survey.py"), "--root", str(keys), "--index", str(work / "keys-index.md"))
+        expect("survey stops before the map when the index file exists already (exit 2)",
+               code == 2 and "exists already" in out and "KEYS" not in out, out[-400:])
+
+        # new_task.py keeps a Cyrillic title; init.py explains a file given as the project folder.
+        tasks = work / "tasks"
+        run(str(scripts / "init.py"), str(tasks), "--level", "3")
+        code, out = run("checks/new_task.py", "Отчет Q3", cwd=tasks)
+        expect("new_task transliterates a Cyrillic title", code == 0 and any((tasks / "work").glob("*-otchet-q3")), out)
+        code, out = run("checks/new_task.py", "Αναφορά", cwd=tasks)
+        expect("new_task stops on letters it cannot write in Latin, instead of dropping them", code != 0 and "Latin" in out, out)
+        (work / "a-file.txt").write_text("x\n", encoding="utf-8")
+        code, out = run(str(scripts / "init.py"), str(work / "a-file.txt"), "--level", "1")
+        expect("init explains that the destination is a file (exit 2, no traceback)",
+               code == 2 and "is a file" in out and "Traceback" not in out, out)
+
+        # The session-start hook of the template says so when it cannot run the check.
+        bash = shutil.which("bash")
+        hooked = work / "hooked"
+        run(str(scripts / "init.py"), str(hooked), "--level", "2")
+        command = json.loads((hooked / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        if bash and sys.platform != "win32":
+            done = subprocess.run([bash, "-c", command], capture_output=True, text=True,
+                                  env={**os.environ, "CLAUDE_PROJECT_DIR": str(hooked)})
+            expect("the session-start hook runs the check", done.returncode == 0 and "SUMMARY" in done.stdout, done.stdout + done.stderr)
+            empty = work / "no-python"
+            empty.mkdir()
+            done = subprocess.run([bash, "-c", command], capture_output=True, text=True,
+                                  env={"PATH": str(empty), "CLAUDE_PROJECT_DIR": str(hooked)})
+            expect("the session-start hook says so when no Python is found",
+                   done.returncode == 0 and "did not run" in done.stdout, done.stdout + done.stderr)
 
         examples = work / "examples-page"
         run(str(scripts / "init.py"), str(examples), "--level", "1")

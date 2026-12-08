@@ -604,10 +604,21 @@ def check_safety(root: Path, config: dict, report: Report) -> None:
         phrases = [line for line in read(keep).splitlines() if line.strip() and not line.strip().startswith("#")]
         if not phrases:
             report.warn(f"{config['keep_out_list']} is empty: the keep-out check will report that nothing was checked (E5)")
-        if ignore.is_file() and config["keep_out_list"] not in patterns and Path(config["keep_out_list"]).name not in patterns:
-            report.fail(f"{config['keep_out_list']} is not in .gitignore: the list itself is internal (F3)")
+        listed = config["keep_out_list"]
+        ignored = git_ignored(root, [listed])
+        if ignored is not None:
+            leaks = listed not in ignored
+        else:
+            lines = gitignore_lines(root)
+            leaks = lines is not None and not any(p.lstrip("/") in {listed, Path(listed).name, f"**/{Path(listed).name}"}
+                                                  for p in lines)
+        excused = exception_for(config, listed, "F3")
+        if leaks and excused:
+            report.note(f"{listed} is not ignored by git. Written exception: {excused}")
+        elif leaks:
+            report.fail(f"{listed} is not ignored by git: the list itself is internal (F3)")
         elif phrases:
-            report.ok(f"{config['keep_out_list']}: {len(phrases)} phrases")
+            report.ok(f"{listed}: {len(phrases)} phrases, ignored by git" if ignored is not None else f"{listed}: {len(phrases)} phrases")
     elif config["level"] >= 3:
         report.warn(f"no keep-out list at {config['keep_out_list']} (F3)")
     if not env and not keep.is_file() and config["level"] < 3:

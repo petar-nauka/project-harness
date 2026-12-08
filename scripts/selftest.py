@@ -266,6 +266,18 @@ def main() -> int:
             expect("the session-start hook says so when no Python is found",
                    done.returncode == 0 and "did not run" in done.stdout, done.stdout + done.stderr)
 
+        # The keep-out list is internal: git must ignore it, also through a .gitignore above the folder (F3).
+        private = work / "private"
+        run(str(scripts / "init.py"), str(private / "project"), "--level", "3")
+        git_repo(private)
+        (private / "project" / "checks" / "keep-out.txt").write_text("Castellan\n", encoding="utf-8")
+        (private / "project" / ".gitignore").write_text("*.pyc\n", encoding="utf-8")
+        code, out = run("checks/check.py", cwd=private / "project")
+        expect("check fails a keep-out list that git does not ignore (exit 1)", code == 1 and "not ignored by git" in out, out)
+        (private / ".gitignore").write_text("keep-out.txt\n", encoding="utf-8")
+        code, out = run("checks/check.py", cwd=private / "project")
+        expect("check sees that a .gitignore above the folder ignores the keep-out list", "not ignored by git" not in out, out)
+
         examples = work / "examples-page"
         run(str(scripts / "init.py"), str(examples), "--level", "1")
         (examples / "guide.md").write_text("Another project keeps its rules in `rules/house.md`.\n", encoding="utf-8")

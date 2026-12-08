@@ -16,6 +16,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -161,6 +162,62 @@ def main() -> int:
         code, out = run(str(scripts / "check.py"), "--root", str(alone), env=env)
         expect("check looks above the project for a path only up to the top of its repository",
                "not found" in out and ".claude/settings.json" in out, out)
+
+        # The keep-out check must not call a text clean when a name hides in its form (F3, E5).
+        keep = work / "keep-out"
+        keep.mkdir()
+        (keep / "list.txt").write_text("Ivan Petrov\nИван Петров\nЙордан*\n", encoding="utf-8")
+        hidden = {
+            "utf16.txt": "Среща с Иван Петров".encode("utf-16"),
+            "utf16-no-bom.txt": "Среща с Иван Петров".encode("utf-16-le"),
+            "cp1251.txt": "Среща с Иван Петров".encode("cp1251"),
+            "italic.md": b"Met _Ivan_ Petrov today",
+            "tags.html": b"<p>Iv<b>an</b> Petrov</p>",
+            "entity.html": b"<p>Ivan&nbsp;Petrov</p>",
+            "zero-width.md": "Iv\u200ban Petrov".encode("utf-8"),
+            "decomposed.md": "Среща с И\u0306орданка".encode("utf-8"),
+            "mail.eml": b"Subject: Notes\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: base64\n\n"
+                        + __import__("base64").b64encode("Иван Петров".encode("utf-8")) + b"\n",
+        }
+        for name, data in hidden.items():
+            (keep / name).write_bytes(data)
+        ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        word = {
+            "tab.docx": "<w:p><w:r><w:t>Ivan</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>Petrov</w:t></w:r></w:p>",
+            "break.docx": "<w:p><w:r><w:t>Ivan</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>Petrov</w:t></w:r></w:p>",
+            "deleted.docx": '<w:p><w:del w:id="1" w:author="x"><w:r><w:delText>Иван Петров</w:delText></w:r></w:del></w:p>',
+        }
+        for name, body in word.items():
+            with zipfile.ZipFile(keep / name, "w") as z:
+                z.writestr("word/document.xml", f"<w:document {ns}><w:body>{body}</w:body></w:document>")
+        with zipfile.ZipFile(keep / "sheet.xlsx", "w") as z:
+            z.writestr("xl/sharedStrings.xml", "<sst><si><t>Ivan Petrov</t></si></sst>")
+        for name in [*hidden, *word, "sheet.xlsx"]:
+            code, out = run(str(scripts / "keep_out.py"), "--list", "list.txt", name, cwd=keep)
+            expect(f"keep_out finds the name in {name} (exit 1)", code == 1, out)
+        (keep / "list-cp1251.txt").write_bytes("Иван Петров\n".encode("cp1251"))
+        code, out = run(str(scripts / "keep_out.py"), "--list", "list-cp1251.txt", "cp1251.txt", cwd=keep)
+        expect("keep_out reads a list that is not UTF-8", code == 1, out)
+        (keep / "fine.md").write_text("Banana and Ivanka met Petrova.\n", encoding="utf-8")
+        code, out = run(str(scripts / "keep_out.py"), "--list", "list.txt", "fine.md", cwd=keep)
+        expect("keep_out matches whole words only (exit 0)", code == 0, out)
+        (keep / "broken.docx").write_bytes(b"not a zip")
+        code, out = run(str(scripts / "keep_out.py"), "--list", "list.txt", "broken.docx", cwd=keep)
+        expect("keep_out says a broken .docx was not checked (exit 2)", code == 2 and "NOT CHECKED" in out, out)
+        folder = keep / "outgoing"
+        folder.mkdir()
+        (folder / "letter.md").write_text("Nothing to hide.\n", encoding="utf-8")
+        (folder / "scan.pdf").write_bytes(b"%PDF-1.4")
+        (folder / "photo.png").write_bytes(b"\x89PNG")
+        code, out = run(str(scripts / "keep_out.py"), "--list", "list.txt", "outgoing", cwd=keep)
+        expect("keep_out names a .pdf it cannot read and counts the rest (exit 2)",
+               code == 2 and "scan.pdf" in out and "passed over" in out, out)
+        bad = keep / "bad-config"
+        bad.mkdir()
+        (bad / "harness.json").write_text("{not json", encoding="utf-8")
+        (bad / "text.md").write_text("Ivan Petrov\n", encoding="utf-8")
+        code, out = run(str(scripts / "keep_out.py"), "text.md", cwd=bad)
+        expect("keep_out says nothing was checked when harness.json is broken (exit 2)", code == 2, out)
 
         examples = work / "examples-page"
         run(str(scripts / "init.py"), str(examples), "--level", "1")

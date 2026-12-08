@@ -13,7 +13,7 @@ Nothing at the moment.
 
 ## Later
 
-- `survey.py` could propose `generated_dirs` itself: folders with many files named by one pattern with a date.
+- `survey.py` could propose `generated_dirs` itself: folders with many files named by one pattern with a date. Since 0.2.1 the check points to a folder that holds most broken links.
 - A plugin marketplace entry, so the skill can be installed with one command.
 - A record of which rules fired, as evidence for rule G3 (remove what never fires). `trend.py` keeps the counts; the rules themselves are not recorded yet.
 - A packed version for agents that cannot open files (chat only). See `references/levels.md`.

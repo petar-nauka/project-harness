@@ -53,6 +53,9 @@ KINDS = {
     "code": {".py", ".js", ".mjs", ".ts", ".sh", ".ps1", ".toml", ".ini", ".css", ".sql", ".ipynb"},
 }
 NEEDS_CONVERSION = ("document", "pdf", "sheet", "slides", "mail")
+# Data files: a copy of one is often a deliberate snapshot or backup, not a stray copy of a document.
+DATA_SUFFIXES = {".sqlite", ".sqlite3", ".db", ".jsonl", ".ndjson", ".parquet", ".feather", ".csv", ".tsv", ".pkl", ".pickle",
+                 ".npy", ".npz", ".h5", ".hdf5", ".arrow", ".duckdb"}
 SYSTEM_NAMES = {"agents.md", "claude.md", "gemini.md", ".cursorrules", "copilot-instructions.md", "harness.json",
                 "now.md", "next_steps.md", "todo.md", "state.md", "log.md", "progress.md", "changelog.md", "archive.md", "tasks.md"}
 # Words that mark a version, in English and Bulgarian. Dates are left alone: a dated file is usually a record, not a version.
@@ -142,9 +145,12 @@ def survey(root: Path) -> dict:
                 except OSError:
                     pass
     copies = sorted((group for group in by_hash.values() if len(group) > 1), key=lambda g: -g[0]["size"] * (len(g) - 1))
-    result["copy_groups"] = [{"bytes": g[0]["size"], "files": [f["rel"] for f in g]} for g in copies]
+    is_data = lambda g: all(f["path"].suffix.lower() in DATA_SUFFIXES for f in g)
+    result["copy_groups"] = [{"bytes": g[0]["size"], "files": [f["rel"] for f in g], "data": is_data(g)} for g in copies]
     result["copy_files_extra"] = sum(len(g) - 1 for g in copies)
     result["copy_bytes_extra"] = sum(g[0]["size"] * (len(g) - 1) for g in copies)
+    result["data_copy_files_extra"] = sum(len(g) - 1 for g in copies if is_data(g))
+    result["data_copy_bytes_extra"] = sum(g[0]["size"] * (len(g) - 1) for g in copies if is_data(g))
 
     # Version families: names that differ only by a version word, counted once per distinct content.
     name_folders: dict[str, set] = defaultdict(set)
@@ -250,12 +256,23 @@ def show(result: dict, limit: int) -> None:
     print(f"  An agent can read {result['readable_as_is']} of {files} files as they are. "
           f"{result['need_conversion']} need conversion before a fact in them can be cited by page.")
 
-    print(f"\nCOPIES: {len(result['copy_groups'])} groups of files with identical content; "
-          f"{result['copy_files_extra']} files and {mb(result['copy_bytes_extra'])} are extra")
-    for group in result["copy_groups"][:limit]:
+    documents = [g for g in result["copy_groups"] if not g["data"]]
+    data = [g for g in result["copy_groups"] if g["data"]]
+    print(f"\nCOPIES: {len(documents)} groups of documents and other files with identical content; "
+          f"{result['copy_files_extra'] - result['data_copy_files_extra']} files and "
+          f"{mb(result['copy_bytes_extra'] - result['data_copy_bytes_extra'])} are extra")
+    for group in documents[:limit]:
         print(f"  {mb(group['bytes']):>8}  " + "  =  ".join(group["files"]))
-    if len(result["copy_groups"]) > limit:
-        print(f"  ... and {len(result['copy_groups']) - limit} more groups")
+    if len(documents) > limit:
+        print(f"  ... and {len(documents) - limit} more groups")
+    if data:
+        print(f"\nDATA COPIES: {len(data)} groups of identical data files (databases, tables, exports); "
+              f"{result['data_copy_files_extra']} files and {mb(result['data_copy_bytes_extra'])} are extra. "
+              f"A copy of data is often a deliberate snapshot or backup: ask before moving any")
+        for group in data[:limit]:
+            print(f"  {mb(group['bytes']):>8}  " + "  =  ".join(group["files"]))
+        if len(data) > limit:
+            print(f"  ... and {len(data) - limit} more groups")
 
     print(f"\nVERSIONS: {len(result['version_families'])} families of names that differ only by a version word; "
           f"{result['version_files']} files in them")
@@ -315,8 +332,12 @@ def show(result: dict, limit: int) -> None:
         moves.append(f"Take the next real task. For the version families it touches (of {len(result['version_families'])}), ask the owner which file is the true one. Leave the others.")
     if result["need_conversion"]:
         moves.append(f"Convert only the documents that task needs (of {result['need_conversion']}), keep the page markers, and index them.")
-    if result["copy_groups"]:
-        moves.append(f"The {result['copy_files_extra']} extra copies can go to _archive/ after the owner's yes. They are identical, so nothing is lost.")
+    extra_documents = result["copy_files_extra"] - result["data_copy_files_extra"]
+    if extra_documents:
+        moves.append(f"The {extra_documents} extra copies of documents can go to _archive/ after the owner's yes. They are identical, so nothing is lost.")
+    if result["data_copy_files_extra"]:
+        moves.append(f"Ask the owner whether the {result['data_copy_files_extra']} extra copies of data files are snapshots or backups "
+                     f"they keep on purpose, before any of them moves.")
     if not harnessed:
         moves.append("Then follow references/from-a-mess.md, one task at a time.")
     for number, move in enumerate(moves, 1):

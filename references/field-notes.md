@@ -116,6 +116,10 @@ These came from moving one project to the standard in December 2026, after four 
 
 **47. The check reported an example as a broken link.** A link written inside inline code, to show its form, was read as a real one. The check already skipped code blocks, not code within a line. *The link check skips inline code too.*
 
+## The first outside test
+
+**48. The check measured a software repository as if it were a harness, and buried the real weight.** The entry file was small and clean: about 970 tokens at session start. But the check took the public list of releases for the agents' log, warned that it was over its budget, and reported 1,052 missing paths, most of them files that the list of releases named as they were in older versions. Fifteen of 17 broken links sat in one folder of generated reports. The real cost, three text files of 2 MB, 454 KB and 407 KB that agents searched and read in pieces, did not appear at all. *A list of releases is not the log, and the old paths it names are history; most broken links in one folder point to `generated_dirs`; large text files are named with the advice of rule A4. The same test showed what the standard is for: the agent that read the report proposed level 1, an `AGENTS.md` before a second agent arrived, and no full migration.*
+
 ## What did not need a rule
 
 - **Numbered stage folders.** The work was organised by mode, not as one pipeline. Renaming folders would have broken the paths that skills and other agents held, for little gain.

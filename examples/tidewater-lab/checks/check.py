@@ -24,7 +24,9 @@ What is checked, with the rule of STANDARD.md in brackets:
   state      the "now" file and the log are inside their budgets; one of each (B2, B3). No finished item in
              "now", no open item in the log (B3). The task list (TASKS.md) holds one task: under its budget,
              few ticked items. A BACKLOG.md left by a migration is reviewed within 30 days, and goes when empty.
-             A large .md file in the root that no role declares is a warning (B2)
+             A large .md file in the root that no role declares is a warning (B2). A CHANGELOG.md that lists
+             releases is not taken for the log of a folder without harness.json. Text files over 100 KB anywhere
+             are named, with the advice to give them a table of contents or split them (A4)
   links      every relative markdown link and @import resolves; letter case matches the disk (A7).
              A link inside inline code is an example, not a link. A file path in an inline code span
              (`docs/rules.md`, `docs/rules.md:42`) is looked for from its file's folder upwards; a missing one is
@@ -33,7 +35,9 @@ What is checked, with the rule of STANDARD.md in brackets:
              are examples, such as one that describes another project, is named in "exceptions" in harness.json
              with "rule": "A7" and a reason; its missing paths are then reported as examples (A3).
              Folders listed as "unprocessed_dirs" in harness.json (a pile not sorted yet) are skipped. Links in
-             "generated_dirs" (reports that scripts write again on every run) are counted apart, as a note
+             "generated_dirs" (reports that scripts write again on every run) are counted apart, as a note; when
+             most broken links sit in one folder, the report says so. Paths in code in the log and in a list of
+             releases are history and are not looked for
   work       every task folder has a contract and a verdict with a valid first line (E2)
   folders    every folder named in "contract_dirs" states its job in a README.md (A5) that names every file and
              folder in it (A4); routers stay short (A4). No status heading in a README (B2)
@@ -113,6 +117,8 @@ GUESS = {
     "keep_out_list": ["checks/keep-out.txt", "proverki/keep-out.txt"],
 }
 # Root files that describe a repository rather than steer a session; never "a large file no role declares".
+# A list of releases ("## [1.2.0]", "## v1.2", "## 1.2.0 - 2026-01-01"), as a software repository keeps it.
+RELEASE_HEADING = re.compile(r"^#{1,3}\s+\[?v?\d+\.\d+(?:\.\d+)?\b", re.M)
 REPOSITORY_PAGES = re.compile(r"^(readme|changelog|license|licence|contributing|code_of_conduct|security|third_party_notices)\b", re.I)
 
 SKIP_ALWAYS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".pytest_cache", ".mypy_cache"}
@@ -249,9 +255,14 @@ def load_config(root: Path) -> tuple[dict, bool]:
         budgets = {**config["budgets"], **given.get("budgets", {})}
         config.update(given)
         config["budgets"] = budgets
+        config["release_list"] = release_list(root, config)
         return config, False
     for key in ("entry", "now", "log", "task_list", "backlog"):
         config[key] = next(iter(on_disk(root, GUESS[key])), config[key])
+    if same_name(config["log"]) == "changelog.md" and (root / config["log"]).is_file() and is_release_list(root / config["log"]):
+        config["release_list"] = config["log"]  # a list of releases, not the agents' log: no log budget
+        config["release_list_skipped"] = True
+        config["log"] = DEFAULTS["log"]
     for key in ("task_file", "verdict_file", "keep_out_list"):
         config[key] = next((name for name in GUESS[key] if (root / name).exists()), config[key])
     config["work_dirs"] = [name for name in GUESS["work_dirs"] if (root / name).is_dir()]
@@ -266,7 +277,26 @@ def load_config(root: Path) -> tuple[dict, bool]:
                     config["task_file"] = name
     if config["task_file"] == "zadacha.md":
         config["verdict_file"] = "proverka.md"
+    config["release_list"] = config.get("release_list") or release_list(root, config)
     return config, True
+
+
+def release_list(root: Path, config: dict) -> str | None:
+    """The CHANGELOG.md beside the log that lists releases, if there is one and it is not the log itself."""
+    name = next(iter(on_disk(root, ["CHANGELOG.md"])), None)
+    if name and same_name(name) != same_name(config["log"]) and is_release_list(root / name):
+        return name
+    return None
+
+
+def is_release_list(path: Path) -> bool:
+    """A changelog of releases, which people read when a version comes out, not the agents' log of their work."""
+    try:
+        with path.open(encoding="utf-8-sig", errors="replace") as f:
+            head = f.read(64 * 1024)
+    except OSError:
+        return False
+    return len(RELEASE_HEADING.findall(head)) >= 2
 
 
 def read(path: Path) -> str:
@@ -482,6 +512,9 @@ def check_state(root: Path, config: dict, guessed: bool, report: Report, today: 
                         f"Take each line out and put one line in {config['log']}, in the same session (B3)")
     elif config["level"] or guessed:
         report.warn(f"no file for what is open now ({config['now']}) (B2)")
+    if config.get("release_list_skipped"):
+        report.note(f"{config['release_list']} is a list of releases, so it is not taken for the agents' log and has no "
+                    f"budget. If the agents do write their log there, name it in harness.json under \"log\"")
     if log.is_file():
         text = read(log)
         _, kb, _ = measure(text)
@@ -498,8 +531,9 @@ def check_state(root: Path, config: dict, guessed: bool, report: Report, today: 
                         f"{config['now']}; when it is done, its line there goes and the log gets one line (B3)")
     check_task_list(root, config, report)
     check_backlog(root, config, report, today)
+    check_big_texts(root, config, report)
     for key in ("now", "log"):
-        present = on_disk(root, GUESS[key])
+        present = [name for name in on_disk(root, GUESS[key]) if not (key == "log" and is_release_list(root / name))]
         if len(present) > 1:
             report.warn(f"{' and '.join(present)} both exist: two homes for the same thing (B2)")
     plans = sorted(p.name for p in root.glob("PLAN*.md"))
@@ -518,6 +552,35 @@ def check_state(root: Path, config: dict, guessed: bool, report: Report, today: 
             over(report, config, name,
                  f"{name}: {kb:.0f} KB in the root, and no role declares it. Does a session read it at the start? "
                  f"Archive it, split it, or name it in harness.json under \"declared_files\" (B2)", hard=False)
+
+
+BIG_TEXT_KB = 100
+BIG_TEXT_SUFFIXES = {".md", ".txt", ".rst", ".markdown"}
+
+
+def check_big_texts(root: Path, config: dict, report: Report) -> None:
+    """Large text files that agents search and read in pieces. A router and a table of contents with line
+    ranges send an agent to the part it needs; without them it reads blind (A4)."""
+    skip = SKIP_ALWAYS | set(config["archive_dirs"]) | set(config["generated_dirs"]) | set(config["unprocessed_dirs"])
+    skip |= {Path(d).name for d in (*config["archive_dirs"], *config["generated_dirs"], *config["unprocessed_dirs"])}
+    known = {same_name(name) for name in (config["entry"], config["now"], config["log"], config.get("release_list") or "")}
+    found = []
+    for f in walk(root, skip):
+        if f.suffix.lower() not in BIG_TEXT_SUFFIXES or (f.parent == root and same_name(f.name) in known):
+            continue
+        try:
+            kb = f.stat().st_size / 1024
+        except OSError:
+            continue
+        if kb > BIG_TEXT_KB:
+            found.append((kb, f.relative_to(root).as_posix()))
+    if not found:
+        return
+    found.sort(reverse=True)
+    sizes = ", ".join(f"{name} {kb / 1024:.1f} MB" if kb >= 1024 else f"{name} {kb:.0f} KB" for kb, name in found[:5])
+    report.note(f"{len(found)} text file{'' if len(found) == 1 else 's'} over {BIG_TEXT_KB} KB that agents search and read in "
+                f"pieces: {sizes}{' ...' if len(found) > 5 else ''}. Give each a table of contents with line ranges at its top, "
+                f"or split it by chapter, and name it in a router (A4)")
 
 
 def check_task_list(root: Path, config: dict, report: Report) -> None:
@@ -673,8 +736,10 @@ def check_links(root: Path, config: dict, report: Report) -> None:
         elif case_differs(root, path):
             case.append(f"{rel}: {target}")
 
+    # A log or a list of releases names files as they were then; later renames are history, not errors.
+    history = {root / name for name in (config["log"], config.get("release_list")) if name}
     for f in files:
-        made = any(folder in f.parents for folder in generated)
+        made = any(folder in f.parents for folder in generated) or f in history
         for line in outside_fences(read(f)):
             found = IMPORT.match(line.strip())
             if found and found.group(1).endswith(".md"):
@@ -704,6 +769,14 @@ def check_links(root: Path, config: dict, report: Report) -> None:
         report.note(f"no links and no paths in code in {len(files)} files: nothing was checked (E5)")
     elif broken:
         report.fail(f"{summary}: {len(broken)} broken (A7)")
+        folders: dict[str, int] = {}
+        for item in broken:
+            top = item.split(": ", 1)[0].split("/")[0] if "/" in item.split(": ", 1)[0] else "(root)"
+            folders[top] = folders.get(top, 0) + 1
+        top, count = max(folders.items(), key=lambda pair: pair[1])
+        if top != "(root)" and count >= 5 and count * 2 >= len(broken):
+            report.note(f"{count} of the {len(broken)} broken links are in {top}/. If a script writes that folder again on "
+                        f"every run, name it in harness.json under \"generated_dirs\": its links are then counted apart")
         for item in broken[:40]:
             report.note(f"broken  {item}")
         if len(broken) > 40:

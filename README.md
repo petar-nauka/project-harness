@@ -13,11 +13,22 @@ The repository holds four things:
 
 ![Project Harness: Claude Code, Codex and Gemini CLI read the same context, guides, memory and checks, with human review and approval at the end](assets/project-harness.jpg)
 
+## New in 0.2
+
+Learnt from moving one large working project to the standard, where what every session read fell from about 105,700 tokens to about 7,600 in a day, and from the first outside test. All of it in [CHANGELOG.md](CHANGELOG.md).
+
+- **A migration that loses nothing, and proves it.** Freeze the old files, move the text by a map the owner approves, with every link rebased, and end with a line such as "1077 of 1077 lines have a place". [Migration](references/migration.md).
+- **Open items reviewed with evidence.** Of 343 lines marked open in one project, 141 were. Each verdict quotes the record that closes the item, and a script checks the quotation.
+- **A check that sees more:** finished items left in the list of what is open, keys in plain text files in any folder, `.gitignore` patterns that stopped working when a folder moved, the same paragraph in the project and in the global `CLAUDE.md`, large files that agents read in pieces.
+- **Growth you can see:** from level 1, a session-start hook runs the check and shows the trend, such as "entry file +12 KB in 3 weeks".
+- **The names you may already have:** `init.py --names claude-classic` for `CLAUDE.md`, `NEXT_STEPS.md` and `PROGRESS.md`.
+- **[Git for owners](references/git-for-owners.md):** a commit is a snapshot on your computer, not an upload.
+
 ## Why
 
 When an agent's work goes wrong in a long project, the model is rarely the cause. Three things are usually missing: the context in one place, a sensor for what a human reviewer would catch, and a memory for what the last review taught. And one thing is usually too much: an instruction file that has grown for months, read in full by every session, with decisions stacked on decisions.
 
-In one real project the instruction file had 179 lines and weighed 75 KB. In another, the file of next steps reached 95 KB, most of them done. A status column in a folder map was wrong two days after it was written. Five skills existed under the same name in three places, and no two copies were identical. The [field notes](references/field-notes.md) list forty-seven such cases and the rule that came of each.
+In one real project the instruction file had 179 lines and weighed 75 KB. In another, the file of next steps reached 95 KB, most of them done. A status column in a folder map was wrong two days after it was written. Five skills existed under the same name in three places, and no two copies were identical. The [field notes](references/field-notes.md) list forty-eight such cases and the rule that came of each.
 
 ## The idea in one table
 
@@ -136,7 +147,7 @@ references/
   layers.md            global, project, folder and tool: what loads when, and where they collide
   naming.md            roles and names; other languages; the names Claude Code users already have
   git-for-owners.md    a snapshot is not an upload: git in plain words
-  field-notes.md       forty-seven things that went wrong and the rule that came of each
+  field-notes.md       forty-eight things that went wrong and the rule that came of each
 templates/             the system files, with level markers
 scripts/
   survey.py            the map of a folder that grew without a system; read-only

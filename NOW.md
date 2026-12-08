@@ -4,8 +4,7 @@ Updated 2026-12-08. This file lists what is open. What is finished goes to `CHAN
 
 ## Waiting on Petar
 
-1. Review the pull request with standard 0.2 (`harness-0.2-field-feedback`): the rule changes in `STANDARD.md`, the new scripts and the new checks. Merge it when the workflow is green.
-2. Then: move the "Unreleased" notes of `CHANGELOG.md` under 0.2.0, tag `v0.2.0` on the merge commit and publish the release.
+Nothing at the moment.
 
 ## Next for the agent
 

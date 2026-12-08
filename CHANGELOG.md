@@ -2,7 +2,7 @@
 
 What changed in each release of this repository, and why. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), so the newest release comes first; release numbers follow [Semantic Versioning](https://semver.org/). The standard carries its own version: release 0.1.0 carries the Project Harness Standard 0.1.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-08
 
 Standard 0.2. Everything here comes from moving one large working project to the standard: what the migration needed and did with throwaway scripts, the mistakes that code would have caught and attention did not, and the numbers. The field notes 34 to 47 tell each case.
 
@@ -67,5 +67,5 @@ The first public release.
 - `README.md`: the example output shows the current report, and the scripts that write files are named as such. `STANDARD.md`: the list of rules the check covers matches the code.
 - Workflow: one job's failure no longer cancels the others, a job stops after 15 minutes, and the actions run on Node.js 24.
 
-[Unreleased]: https://github.com/petar-nauka/project-harness/compare/v0.1.0...HEAD
+[0.2.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.2.0
 [0.1.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.1.0

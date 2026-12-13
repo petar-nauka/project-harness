@@ -2,6 +2,12 @@
 
 What changed in each release of this repository, and why. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), so the newest release comes first; release numbers follow [Semantic Versioning](https://semver.org/). The standard carries its own version: release 0.1.0 carries the Project Harness Standard 0.1.
 
+## [Unreleased]
+
+### Changed
+
+- `README.bg.md` catches up with the English page: what the check reports and how to read it, which reference page to read when, how the standard relates to other work (Harness² included), copies of data in the survey, and the first steps after `init.py`.
+
 ## [0.3.0] - 2026-12-13
 
 Standard 0.3. Evidence for lessons and for changes to the harness, adapted from Harness² of Google Research (field notes 49 to 51).

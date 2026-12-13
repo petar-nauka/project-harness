@@ -12,6 +12,14 @@ For any change to the structure: a rule in `AGENTS.md`, a router, a template, a 
 - **Budgets.** If a file must pass its budget, write the exception and its reason in `harness.json`. Otherwise split the file.
 - **End of session.** Run `python checks/check.py`. Fix any link you broke; report any other finding to {{OWNER}}.
 
+## After a change has been used
+
+1. **Change one thing at a time** where you can. Several changes at once leave no way to tell which one did what.
+2. **Compare on the same task.** Run one sample task with the harness before and after the change, and look where the two runs part: which file was read, which step was skipped, which answer changed. The comparison is the evidence, not the final output alone.
+3. **Write the effect** in `memory/decisions.md`, under "What changes to the harness did": helped, hurt, no visible effect, or unclear. One run, or several changes at once, is "unclear".
+4. **A verified fact goes in as the fact.** When the work established something about this project (which column matches which, what a unit is, which of two values is right), write the fact itself in `knowledge/`, marked as holding here, not the way to find it again. The next session should not pay to discover it twice.
+5. **A named part beats a paragraph.** A procedure that some tasks need becomes a guide, a skill or a script that is opened when needed. A paragraph in the entry file is read in every session.
+
 ## Moving, renaming or archiving a file
 
 Apparent disuse is not proof that nothing needs a file.

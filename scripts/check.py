@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Project Harness check, standard 0.2. Read-only: it never changes a file.
+"""Project Harness check, standard 0.3. Read-only: it never changes a file.
 
     python check.py                     all checks, from the project root or any folder below it
     python check.py --root DIR          check another folder
@@ -24,7 +24,8 @@ What is checked, with the rule of STANDARD.md in brackets:
   state      the "now" file and the log are inside their budgets; one of each (B2, B3). No finished item in
              "now", no open item in the log (B3). The task list (TASKS.md) holds one task: under its budget,
              few ticked items. A BACKLOG.md left by a migration is reviewed within 30 days, and goes when empty.
-             A large .md file in the root that no role declares is a warning (B2). A CHANGELOG.md that lists
+             A large .md file in the root that no role declares is a warning (B2). Each lesson in
+             memory/lessons.md names its evidence; one without is a warning (D3). A CHANGELOG.md that lists
              releases is not taken for the log of a folder without harness.json. Text files over 100 KB anywhere
              are named, with the advice to give them a table of contents or split them (A4)
   links      every relative markdown link and @import resolves; letter case matches the disk (A7).
@@ -71,7 +72,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-VERSION = "0.2"
+VERSION = "0.3"
 
 DEFAULTS = {
     "level": 0,
@@ -81,6 +82,7 @@ DEFAULTS = {
     "log": "LOG.md",
     "task_list": "TASKS.md",
     "backlog": "BACKLOG.md",
+    "lessons": "memory/lessons.md",
     "work_dirs": ["work"],
     "task_file": "task.md",
     "verdict_file": "verdict.md",
@@ -530,6 +532,7 @@ def check_state(root: Path, config: dict, guessed: bool, report: Report, today: 
             report.warn(f"{config['log']}: {still} line{'' if still == 1 else 's'} marked open in the log. An open item lives in "
                         f"{config['now']}; when it is done, its line there goes and the log gets one line (B3)")
     check_task_list(root, config, report)
+    check_lessons(root, config, report)
     check_backlog(root, config, report, today)
     check_big_texts(root, config, report)
     for key in ("now", "log"):
@@ -581,6 +584,48 @@ def check_big_texts(root: Path, config: dict, report: Report) -> None:
     report.note(f"{len(found)} text file{'' if len(found) == 1 else 's'} over {BIG_TEXT_KB} KB that agents search and read in "
                 f"pieces: {sizes}{' ...' if len(found) > 5 else ''}. Give each a table of contents with line ranges at its top, "
                 f"or split it by chapter, and name it in a router (A4)")
+
+
+EVIDENCE_COLUMNS = ("evidence", "source", "доказателство", "източник")
+WHEN_COLUMNS = ("when", "cue", "кога", "ситуация")
+
+
+def table_rows(text: str) -> list[list[str]]:
+    rows = []
+    for line in outside_fences(text):
+        s = line.strip()
+        if s.startswith("|") and not re.fullmatch(r"\|[\s:|-]+\|?", s):
+            rows.append([cell.strip() for cell in s.strip("|").split("|")])
+    return rows
+
+
+def check_lessons(root: Path, config: dict, report: Report) -> None:
+    """Each approved lesson names its evidence, and says when it applies (D3). A lesson with no evidence is a guess."""
+    path = root / config["lessons"]
+    if not path.is_file():
+        return
+    rows = table_rows(read(path))
+    header = next((row for row in rows if row and row[0].lower().strip("*") in ("no.", "no", "№", "#")), None)
+    lessons = [row for row in rows if row and re.fullmatch(r"[A-Za-zА-Яа-я]{0,3}\d+", row[0]) and not
+               any(cell.startswith("{") for cell in row[1:])]
+    if not lessons:
+        return
+    name = config["lessons"]
+    titles = [cell.lower().strip("* ") for cell in (header or [])]
+    evidence = next((i for i, t in enumerate(titles) if t.startswith(EVIDENCE_COLUMNS)), None)
+    if evidence is None:
+        report.warn(f"{name}: {len(lessons)} lessons, and no column for their evidence. Each lesson names the review "
+                    f"comment or the run it rests on (D3)")
+        return
+    bare = [row[0] for row in lessons if len(row) <= evidence or row[evidence] in ("", "-", "—", "?")]
+    if bare:
+        report.warn(f"{name}: {', '.join(bare[:8])} {'has' if len(bare) == 1 else 'have'} no evidence. With no evidence "
+                    f"there is no lesson: add the review comment or the run, or take it out (D3)")
+    if not any(t.startswith(WHEN_COLUMNS) for t in titles):
+        report.note(f"{name}: the lessons do not say when they apply. A column \"When\" lets a lesson fire on another "
+                    f"task (D3, templates/memory/lessons.md)")
+    elif not bare:
+        report.ok(f"{name}: {len(lessons)} lessons, each with its evidence")
 
 
 def check_task_list(root: Path, config: dict, report: Report) -> None:

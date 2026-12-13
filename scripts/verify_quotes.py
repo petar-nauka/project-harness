@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the evidence of a review: every quotation stands in the file it names, Project Harness standard 0.2.
+"""Check the evidence of a review: every quotation stands in the file it names, Project Harness standard 0.3.
 
     python verify_quotes.py verdicts.tsv [more.tsv ...] [--root DIR] [--items BACKLOG.md]
                             [--verdicts "open,closed,superseded,elsewhere,unclear"] [--min 20] [--max 200]

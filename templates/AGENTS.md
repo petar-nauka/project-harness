@@ -2,7 +2,7 @@
 
 {One paragraph: what this folder is for, who uses it and what comes out of it.} Read this file before any task here. It applies to every model and every tool.
 
-Project Harness Standard 0.2, level {{LEVEL}}. Owner: {{OWNER}}. The working folder is `{absolute path}`; no other copy is used.
+Project Harness Standard 0.3, level {{LEVEL}}. Owner: {{OWNER}}. The working folder is `{absolute path}`; no other copy is used.
 
 <!-- L3 -->
 ## Step 0: before any task

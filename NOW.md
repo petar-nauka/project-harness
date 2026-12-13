@@ -1,6 +1,6 @@
 # Now: Project Harness
 
-Updated 2026-12-08. This file lists what is open. What is finished goes to `CHANGELOG.md` and leaves this file.
+Updated 2026-12-13. This file lists what is open. What is finished goes to `CHANGELOG.md` and leaves this file.
 
 ## Waiting on Petar
 
@@ -15,5 +15,5 @@ Nothing at the moment.
 
 - `survey.py` could propose `generated_dirs` itself: folders with many files named by one pattern with a date. Since 0.2.1 the check points to a folder that holds most broken links.
 - A plugin marketplace entry, so the skill can be installed with one command.
-- A record of which rules fired, as evidence for rule G3 (remove what never fires). `trend.py` keeps the counts; the rules themselves are not recorded yet.
+- A record of which rules fired, as evidence for rule G3. Since 0.3 the decisions file records what each change did; which check fired how often is not recorded yet.
 - A packed version for agents that cannot open files (chat only). See `references/levels.md`.

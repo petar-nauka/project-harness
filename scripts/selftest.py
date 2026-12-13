@@ -267,6 +267,29 @@ def outside_test(work: Path, scripts: Path) -> None:
            "DATA COPIES: 1 groups" in out and "COPIES: 1 groups of documents" in out, out[-800:])
 
 
+def lesson_evidence(work: Path, scripts: Path) -> None:
+    """Rule D3 since 0.3: a lesson names its evidence (field note 49)."""
+    head = "# Lessons\n\n| No. | Scope | When | Rule | Evidence | How sure | Approved |\n|---|---|---|---|---|---|---|\n"
+    root = project(work / "lessons", {"NOW.md": "# Now\n", "memory/lessons.md": head
+                                      + "| L01 | `[ALL]` | a figure from a meeting | Publish it with its document | review 2026-10-14, K02 | high | 2026-10-16 |\n"
+                                      + "| L02 | `[ALL]` | any text | Be careful |  | low | 2026-10-16 |\n"})
+    code, lines, out = check_lines(scripts, root)
+    text = "\n".join(lines)
+    expect("check warns about a lesson with no evidence (D3)", "L02 has no evidence" in text and "L01" not in text, text or out)
+    old = project(work / "lessons-old", {"NOW.md": "# Now\n", "memory/lessons.md":
+                  "# Lessons\n\n| No. | Scope | Rule | Source | Approved |\n|---|---|---|---|---|\n"
+                  "| L01 | `[ALL]` | Say what was measured | review 2026-10-14, K01 | 2026-10-16 |\n"})
+    code, lines, out = check_lines(scripts, old)
+    text = "\n".join(lines)
+    expect("check reads the old Source column as evidence and notes the missing When",
+           "no evidence" not in text and "do not say when they apply" in text, text or out)
+    fresh = work / "lessons-new"
+    run(str(scripts / "init.py"), str(fresh), "--level", "3")
+    code, lines, out = check_lines(scripts, fresh)
+    expect("check passes the placeholder row of a new lessons file", not any("lessons.md" in l and l.startswith("warn")
+                                                                            for l in lines), "\n".join(lines) or out)
+
+
 def migration_scripts(work: Path, scripts: Path) -> None:
     """freeze, carry_open, verify_quotes, move_text and rotate_log on a small old project."""
     old = project(work / "migrate", {
@@ -597,6 +620,7 @@ def main() -> int:
 
         field_checks(work, scripts, env)
         outside_test(work, scripts)
+        lesson_evidence(work, scripts)
         migration_scripts(work, scripts)
 
         code, out = run(str(scripts / "check.py"), "--root", str(REPO), "--strict")

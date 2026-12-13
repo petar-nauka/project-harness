@@ -13,6 +13,18 @@ The repository holds four things:
 
 ![Project Harness: Claude Code, Codex and Gemini CLI read the same context, guides, memory and checks, with human review and approval at the end](assets/project-harness.jpg)
 
+## New in 0.3
+
+- **Lessons with evidence.** Each lesson says when it applies, what to do, what it rests on and how sure it is. With no evidence there is no lesson, and the check warns about one without.
+- **What a change did.** A change to the harness gets its effect once it has been used: helped, hurt, no visible effect or unclear. That is what rule G3 needs to know what to remove.
+- **The fact, not the way to find it.** A fact checked in the project is written down itself, so the next session does not pay to find it again.
+
+These adapt ideas from [Harness²](https://github.com/google-research/harness2) of Google Research. See [CHANGELOG.md](CHANGELOG.md).
+
+## A word on the name
+
+Here, the harness is the set of files and checks around an agent in a project. The program that calls the model and runs its tools (Claude Code, Codex CLI, Gemini CLI) is sometimes called the harness too. This standard does not replace it: it says what that program finds in the folder. It is the sense in which OpenAI write of [harness engineering](https://openai.com/index/harness-engineering/), Anthropic of [harnesses for long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), and Google Research of the harness as prompts, guardrails, memory, skills and the rest around a model.
+
 ## New in 0.2
 
 Learnt from moving one large working project to the standard, where what every session read fell from about 105,700 tokens to about 7,600 in a day, and from the first outside test. All of it in [CHANGELOG.md](CHANGELOG.md).
@@ -28,7 +40,7 @@ Learnt from moving one large working project to the standard, where what every s
 
 When an agent's work goes wrong in a long project, the model is rarely the cause. Three things are usually missing: the context in one place, a sensor for what a human reviewer would catch, and a memory for what the last review taught. And one thing is usually too much: an instruction file that has grown for months, read in full by every session, with decisions stacked on decisions.
 
-In one real project the instruction file had 179 lines and weighed 75 KB. In another, the file of next steps reached 95 KB, most of them done. A status column in a folder map was wrong two days after it was written. Five skills existed under the same name in three places, and no two copies were identical. The [field notes](references/field-notes.md) list forty-eight such cases and the rule that came of each.
+In one real project the instruction file had 179 lines and weighed 75 KB. In another, the file of next steps reached 95 KB, most of them done. A status column in a folder map was wrong two days after it was written. Five skills existed under the same name in three places, and no two copies were identical. The [field notes](references/field-notes.md) list fifty-one such cases and the rule that came of each.
 
 ## The idea in one table
 
@@ -105,7 +117,7 @@ As a skill: put this folder, named `project-harness`, where your agent looks for
 The output for the practice folder that `examples/make_mess.py` builds, placed inside a larger folder that has a `CLAUDE.md` of its own, with `--brief` (the paths are shortened):
 
 ```
-Project Harness check 0.2  /projects/clients/outreach  (names guessed, no harness.json)
+Project Harness check 0.3  /projects/clients/outreach  (names guessed, no harness.json)
 
 ENTRY
   FAIL  CLAUDE.md: 111 lines, 24.6 KB, about 6,289 tokens; over the budget 150 lines, 16 KB (A2)
@@ -147,7 +159,7 @@ references/
   layers.md            global, project, folder and tool: what loads when, and where they collide
   naming.md            roles and names; other languages; the names Claude Code users already have
   git-for-owners.md    a snapshot is not an upload: git in plain words
-  field-notes.md       forty-eight things that went wrong and the rule that came of each
+  field-notes.md       fifty-one things that went wrong and the rule that came of each
 templates/             the system files, with level markers
 scripts/
   survey.py            the map of a folder that grew without a system; read-only
@@ -177,7 +189,7 @@ examples/
 
 ## Version and tests
 
-Version 0.2. The rules come from daily use in five projects; the scripts and the templates are new. `scripts/selftest.py` tests them, and a workflow runs it on Linux, Windows and macOS at every push. On Windows, use `py` where these pages say `python` if that is how Python is started there. Releases and their notes are in [CHANGELOG.md](CHANGELOG.md). Expect changes. Rule G3 applies to the standard too: a rule that never fires will be removed.
+Version 0.3. The rules come from daily use in five projects; the scripts and the templates are new. `scripts/selftest.py` tests them, and a workflow runs it on Linux, Windows and macOS at every push. On Windows, use `py` where these pages say `python` if that is how Python is started there. Releases and their notes are in [CHANGELOG.md](CHANGELOG.md). Expect changes. Rule G3 applies to the standard too: a rule that never fires will be removed.
 
 ## Licence
 

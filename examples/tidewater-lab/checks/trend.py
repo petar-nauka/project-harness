@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which way the harness is going, Project Harness standard 0.2.
+"""Which way the harness is going, Project Harness standard 0.3.
 
     python trend.py                 compare today with the last record and with a month ago
     python trend.py --save          the same, then add today's record (at most one a day)

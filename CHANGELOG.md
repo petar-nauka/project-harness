@@ -2,6 +2,25 @@
 
 What changed in each release of this repository, and why. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), so the newest release comes first; release numbers follow [Semantic Versioning](https://semver.org/). The standard carries its own version: release 0.1.0 carries the Project Harness Standard 0.1.
 
+## [0.3.0] - 2026-12-13
+
+Standard 0.3. Evidence for lessons and for changes to the harness, adapted from Harness² of Google Research (field notes 49 to 51).
+
+### Changed in the standard
+
+- D3: each lesson names the situation it applies to, the rule, its evidence and how sure it is; with no evidence there is no lesson. Reason: a lesson could rest on one remark or on none, while the review of open items in 0.2 showed what evidence checked by a script is worth.
+- G3: a change to the harness gets its effect in the decisions file once it has been used: helped, hurt, no visible effect or unclear, and unclear whenever several things changed at once or one run is all there is. Reason: G3 asks to remove what does not help, and nothing recorded what helped.
+- C1: a fact checked in the project is written down itself, marked as holding here, not as the way to find it again.
+- `STANDARD.md` and both READMEs say what "harness" means here: the files and checks around the agent, not the program that runs it. Reason: a reader took the word in its other sense.
+
+### Added
+
+- `check.py` warns about a lesson in `memory/lessons.md` with no evidence, and notes when the lessons do not say when they apply.
+- `templates/memory/lessons.md`: the columns When, Evidence and How sure, with an example of a lesson neither too general nor too specific.
+- `templates/memory/decisions.md`: a table "What changes to the harness did".
+- `templates/guides/harness-work.md`: "After a change has been used": one change at a time, compare two runs of the same task, write the effect, write the fact, prefer a named part to a paragraph.
+- Field notes 49 to 51; the example project shows both tables filled in.
+
 ## [0.2.1] - 2026-12-08
 
 Fixes from the first outside test of 0.2, on a software repository with one agent and a second on the way (field note 48). The standard does not change.
@@ -83,6 +102,7 @@ The first public release.
 - `README.md`: the example output shows the current report, and the scripts that write files are named as such. `STANDARD.md`: the list of rules the check covers matches the code.
 - Workflow: one job's failure no longer cancels the others, a job stops after 15 minutes, and the actions run on Node.js 24.
 
+[0.3.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.3.0
 [0.2.1]: https://github.com/petar-nauka/project-harness/releases/tag/v0.2.1
 [0.2.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.2.0
 [0.1.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.1.0

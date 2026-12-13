@@ -21,7 +21,7 @@ Read this file first for any task that needs a fact. It says which file answers 
 
 ## Status labels
 
-Every fact carries one of these, a source with a locator (page, section or URL) and the date it was checked.
+Every fact carries one of these, a source with a locator (page, section or URL) and the date it was checked. A fact checked in this project is written down itself, marked as holding here ("in this project, …"), not as the way to find it again.
 
 | Label | Meaning |
 |---|---|

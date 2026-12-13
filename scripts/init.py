@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start a project from the templates, Project Harness standard 0.2.
+"""Start a project from the templates, Project Harness standard 0.3.
 
     python init.py DEST --level 1|2|3 [--project "Name"] [--owner "Name"] [--gemini] [--names FILE.json]
 

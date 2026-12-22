@@ -2,7 +2,7 @@
 
 What changed in each release of this repository, and why. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), so the newest release comes first; release numbers follow [Semantic Versioning](https://semver.org/). The standard carries its own version: release 0.1.0 carries the Project Harness Standard 0.1.
 
-## [Unreleased]
+## [0.3.1] - 2026-12-22
 
 The rules of the standard do not change. Four fixes from a comparison with a memory tool for Claude Code (field notes 52 to 55).
 

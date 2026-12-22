@@ -14,7 +14,7 @@ What each file is for, how large it may grow, and what it must not hold. "Budget
 | `harness.json` | Names, budgets, written exceptions and the folders declared unprocessed, read by the scripts | | Anything an agent needs in order to work |
 | `.gitignore`, `.env.example` | Which files never leave; the names of the keys | | Values of keys |
 | `checks/check.py` | The harness check | | |
-| `.claude/settings.json` | Hooks: the check and the trend at session start; guards for traps and for external actions | | Rules that are not also written in a file every agent reads |
+| `.claude/settings.json` | Hooks: the check and the trend at session start; a reminder to read the "now" file again after a compaction; guards for traps and for external actions | | Rules that are not also written in a file every agent reads |
 | `checks/trend.py`, `.harness/history.jsonl` | Which way the sizes go: a few numbers a day, compared with the last record and a month ago | one line a day | Content |
 
 ## Level 2 adds

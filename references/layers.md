@@ -9,6 +9,7 @@ The statements about Claude Code were checked against its documentation on 7 Dec
 | Layer | Example | Who sees it | Loaded |
 |---|---|---|---|
 | Global instructions of a tool | `~/.claude/CLAUDE.md` | that tool, in every project | every session |
+| Global rules of a tool | `~/.claude/rules/*.md` | that tool, in every project | every session; a rule that names `paths` only with a matching file |
 | Plugins and their hooks | a plugin that injects text at session start | that tool, where the plugin is enabled | every session |
 | Skills list | personal, project, plugin and account skills | that tool | names and descriptions every session; the body when used |
 | Project entry | `AGENTS.md`, through a pointer if needed | every agent | every session |
@@ -38,6 +39,7 @@ So a harness that keeps its skills in `skills/`, as the one true copy for every 
 **Hooks.**
 - The output of a `SessionStart` hook is added to the context when the hook exits with code 0. That makes it the right place for the harness check: every session starts knowing which links are broken and which tasks wait.
 - What a hook adds to the context is capped at 10,000 characters. Above that, Claude Code saves the output to a file and passes its path with the first 2,000 characters, and Claude is not asked to read the file. Run the check with `--brief`.
+- `SessionStart` fires again after a compaction, with the matcher `compact`. Claude Code then loads the project's `CLAUDE.md` again, but not the files the agent had read. The template has a second hook for this: one line that tells the agent to read the "now" file and its task again (checked on 22 December 2026).
 - `SessionEnd` is the wrong place: those hooks share a budget of 1.5 seconds, and the documentation lists no output of theirs that reaches the model.
 - A `Stop` hook can send the agent back to finish something, for example to record its work. It does so by returning `"decision": "block"` with a `"reason"`, which is what Claude reads next. A `systemMessage` is shown to the person and never reaches Claude, so a hook that only sets it changes nothing in the work.
 - Guard a `Stop` hook against loops. Its input has `stop_hook_active`, which is true when Claude is already continuing because of a `Stop` hook: return nothing then. Ask for something at most once for the same set of files.
@@ -69,6 +71,7 @@ The test is one question in a new session of that tool: "Which hard rules apply 
 | A plugin tells the agent at session start to invoke a skill before any reply | It overrides the owner's rule to ask first, and loads process skills meant for code into a writing project | Turn the plugin off for this project in the project's local settings |
 | The same skill exists in the personal folder, in the account and in the project, all different | The tool runs a version the harness did not mean | One true copy; distinct names for project-only skills; the line in `AGENTS.md` |
 | Procedures used once a month sit in the global file | Every session of every project pays for them | Move each to a skill; leave one line that names the trigger |
+| A memory tool or another plugin installs its own rules, its own summary at session start and its own form of report | Two homes for status and decisions, and two forms of report; the rules are paid for in every project | Keep the tool as an archive to search. Turn off its rules and its summary where the harness has its own; `check.py` shows the cost of `rules/` under `ABOVE` |
 | Notes live only in one tool's memory | Other agents never see them | Move the content into the harness; leave a one-line pointer in the memory |
 | A hook names files the project has since renamed | The reminder fires for nothing, or never | `check.py --referrers` before a move; hooks are consumers too |
 

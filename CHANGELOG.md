@@ -4,6 +4,22 @@ What changed in each release of this repository, and why. The format follows [Ke
 
 ## [Unreleased]
 
+The rules of the standard do not change. Four fixes from a comparison with a memory tool for Claude Code (field notes 52 to 55).
+
+A project that already uses the harness gets them by copying `check.py` and `keep_out.py` into its `checks/` folder, and the `compact` hook from `templates/.claude/settings.json` into its own settings.
+
+### Fixed
+
+- `check.py` finds more keys by their shape: Stripe, Hugging Face, Supabase, signed tokens, an address with a user and a password, and names with a prefix such as `OPENAI_API_KEY`. Reason: of eight kinds of invented keys it found three.
+- `check.py` no longer takes the name of a variable (`settings.api_key`) for a key. Reason: six alarms on twelve public repositories, all of them false. A public Supabase token (`anon`) and a stand-in password (`postgres:postgres@localhost`) are not reported either.
+- `check.py` counts the global `rules/` folder of Claude Code under `ABOVE`, without the rules that name `paths`, and looks there for paragraphs that also stand in the project (B1). Reason: another tool can add rules to every session, and the report did not show it.
+- A hook that only echoes a sentence with a file name in it is not measured as if it printed that file.
+
+### Added
+
+- `keep_out.py` fails a text that holds what looks like a key. It names the line and never prints the value. Reason: a draft with a key and a database password passed with "0 hits".
+- The template's `.claude/settings.json` has a second session-start hook, for a compacted conversation: it tells the agent to read the "now" file and its task again. Reason: only the entry file is loaded again.
+
 ### Changed
 
 - `README.bg.md` catches up with the English page: what the check reports and how to read it, which reference page to read when, how the standard relates to other work (Harness² included), copies of data in the survey, and the first steps after `init.py`.

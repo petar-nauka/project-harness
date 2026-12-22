@@ -4,7 +4,7 @@ Updated 2026-12-22. This file lists what is open. What is finished goes to `CHAN
 
 ## Waiting on Petar
 
-1. Say whether the changes under "Unreleased" in `CHANGELOG.md` go out as release 0.3.1 → the agent dates the section, tags and publishes it.
+Nothing at the moment.
 
 ## Next for the agent
 

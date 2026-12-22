@@ -124,6 +124,7 @@ The first public release.
 - `README.md`: the example output shows the current report, and the scripts that write files are named as such. `STANDARD.md`: the list of rules the check covers matches the code.
 - Workflow: one job's failure no longer cancels the others, a job stops after 15 minutes, and the actions run on Node.js 24.
 
+[0.3.1]: https://github.com/petar-nauka/project-harness/releases/tag/v0.3.1
 [0.3.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.3.0
 [0.2.1]: https://github.com/petar-nauka/project-harness/releases/tag/v0.2.1
 [0.2.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.2.0

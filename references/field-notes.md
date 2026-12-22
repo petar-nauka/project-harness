@@ -130,6 +130,18 @@ These three came from setting a published framework that improves the harness of
 
 **51. A note on how to find a fact is not the fact.** The standard asked for a source and a date on each fact, but not that a fact once checked be written down as the fact. A note that says how to find which command works, or which column matches which, leaves the next session to pay for finding it again. The framework tells its editor to write the verified fact itself into the harness, marked as holding in this workspace, because a rule that says how to find a mapping leaves the hardest step to the agent. *Rule C1: a fact checked in the project is written down itself, not as the way to find it again.*
 
+## A comparison with a memory tool
+
+These four came from reading a published tool that archives an agent's conversations beside this standard, and then testing the scripts here on the same points. The tool is credited under "Sources and credit" in [the standard](../STANDARD.md).
+
+**52. The check knew three of eight kinds of keys.** Eight invented keys were given to it. It found those of GitHub, Anthropic and Google, and missed a database address with its password, a signed service token, the same token on its own, and the keys of Stripe and Hugging Face. It also missed a key named `OPENAI_API_KEY`, because it looked for `API_KEY` only at the start of a word. On twelve public repositories the same pattern raised six alarms, all six about the name of a variable. *Rule F1: more shapes, names with a prefix, and no alarm for a variable, a public token or a stand-in password. On the same twelve repositories: none.*
+
+**53. The last guard before a text left passed a text with a key in it.** The keep-out check compared the text with the list of phrases and nothing else. A draft with a key and a database password ended with "0 hits" and exit code 0. *Rules F1 and F3: the keep-out check also looks for keys. It names the line and never prints the value. Both scripts hold the same patterns, and the self-test fails if they differ.*
+
+**54. The session-start hook was silent after a compaction.** When a conversation is compacted, Claude Code loads the entry file again, but not the "now" file or the task file the agent had read. The template's hook ran only for a new or cleared session. This was found in the documentation, not seen in a project. *Rule E4: a second hook, for `compact`, tells the agent to read the "now" file and its task again.*
+
+**55. A tool can add rules to every project without a trace in the report.** Claude Code loads every file in the global `rules/` folder in every session, unless the file names the paths it is for. The tool compared here writes five such files, 4.8 KB. The check counted the global `CLAUDE.md` and not the folder beside it. *The line `ABOVE` counts the folder, and the duplicate check of rule B1 reads it.*
+
 ## What did not need a rule
 
 - **Numbered stage folders.** The work was organised by mode, not as one pipeline. Renaming folders would have broken the paths that skills and other agents held, for little gain.

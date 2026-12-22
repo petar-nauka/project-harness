@@ -8,7 +8,7 @@ The repository holds four things:
 
 - **[The standard](STANDARD.md):** 38 short rules in seven groups, each with the level at which it starts.
 - **[Templates](templates/):** every system file, ready to copy, for three sizes of project.
-- **[Scripts](scripts/):** a survey that maps a folder full of documents, a check that measures a project against the standard, a trend of its sizes, a keep-out check for texts that leave, five scripts that migrate an old project without losing a line or an open item, and two helpers. The survey and the check only read; the others write only new files, or only after their own checks pass. Python standard library only.
+- **[Scripts](scripts/):** a survey that maps a folder full of documents, a check that measures a project against the standard, a trend of its sizes, a check of the texts that leave, for keys and for phrases that must stay in, five scripts that migrate an old project without losing a line or an open item, and two helpers. The survey and the check only read; the others write only new files, or only after their own checks pass. Python standard library only.
 - **[A skill](SKILL.md):** so an agent can set up a new project, start from a pile of documents, audit an existing project, or migrate one that has grown too large.
 
 ![Project Harness: Claude Code, Codex and Gemini CLI read the same context, guides, memory and checks, with human review and approval at the end](assets/project-harness.jpg)
@@ -140,7 +140,7 @@ START    every session reads about 8,964 tokens before its task: CLAUDE.md 6,289
 ABOVE    Claude Code also loads about 1,048 tokens from outside this folder, 10,012 in all: ../CLAUDE.md 710 + ~/.claude/CLAUDE.md 338 (references/layers.md)
 ```
 
-Without `--brief`, every problem is listed by file. `ABOVE` counts what Claude Code reads from the folders above the project and from the global file, which the project cannot see but pays for in every session; `--layers` adds the hooks, plugins, skills and the tool's memory, in every settings folder it finds. A real project after six weeks of daily work gave the same picture at a larger scale: an entry file of 179 lines and 75.5 KB, and about 29,000 tokens read before every task.
+Without `--brief`, every problem is listed by file. `ABOVE` counts what Claude Code reads from the folders above the project, from the global file and from the global `rules/` folder, which the project cannot see but pays for in every session; `--layers` adds the hooks, plugins, skills and the tool's memory, in every settings folder it finds. A real project after six weeks of daily work gave the same picture at a larger scale: an entry file of 179 lines and 75.5 KB, and about 29,000 tokens read before every task.
 
 The letters in brackets are the rules of the standard. Token counts are rough estimates: characters divided by four, and by two for non-Latin text.
 
@@ -159,14 +159,14 @@ references/
   layers.md            global, project, folder and tool: what loads when, and where they collide
   naming.md            roles and names; other languages; the names Claude Code users already have
   git-for-owners.md    a snapshot is not an upload: git in plain words
-  field-notes.md       fifty-one things that went wrong and the rule that came of each
+  field-notes.md       fifty-five things that went wrong and the rule that came of each
 templates/             the system files, with level markers
 scripts/
   survey.py            the map of a folder that grew without a system; read-only
   init.py              start a project at level 1, 2 or 3; never overwrites
   check.py             the harness check; read-only
   trend.py             which way the sizes go, from one session to the next
-  keep_out.py          fails a text that contains a phrase from the keep-out list
+  keep_out.py          fails a text that contains a phrase from the keep-out list or what looks like a key
   new_task.py          a dated task folder with contract and verdict
   freeze.py            copies the old files to the archive and proves each copy
   carry_open.py        carries every open item of the old state files into one BACKLOG.md

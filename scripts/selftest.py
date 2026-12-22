@@ -11,6 +11,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -232,6 +233,82 @@ def field_checks(work: Path, scripts: Path, env: dict) -> None:
         lines_of = {name: [l for l in text.splitlines() if l.startswith(pattern)] for name, text in sources.items()}
         expect(f"check.py and survey.py share {pattern.strip(' =')}", lines_of["check.py"] == lines_of["survey.py"] != [],
                str(lines_of))
+
+
+def key_shapes(work: Path, scripts: Path, env: dict) -> None:
+    """Keys by their shape, in the project and in a text that leaves; the hook after a compaction; the global rules
+    folder (field notes 52 to 55). Every key here is invented and put together from pieces, so that no scanner takes
+    this file for one that holds a key."""
+    part = "q8Zk2Lm9Xw4Rt7Yv1Bn5"
+
+    def token(claims: dict) -> str:
+        encode = lambda value: base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+        return ".".join((encode({"alg": "HS256", "typ": "JWT"}), encode(claims), part * 2))
+
+    keys = {
+        "GitHub": "gh" + "p_" + part * 2, "Anthropic": "sk" + "-ant-" + part * 2, "Google": "AI" + "za" + (part * 2)[:35],
+        "Stripe": "sk" + "_live_" + part, "Hugging Face": "h" + "f_" + part * 2, "Supabase secret": "sb" + "_secret_" + part,
+        "signed token": token({"role": "service_role"}),
+        "database address": "postgresql" + "://postgres:" + part + "@db.internal.net:5432/postgres",
+        "address without a user": "redis" + "://:" + part + "@cache.internal.net:6379",
+        "named with a prefix": "OPENAI_API" + "_KEY=" + part,
+    }
+    not_keys = {
+        "a public token": token({"role": "anon"}), "a variable name": "const apiKey = settings.OPENAI_API" + "_KEY;",
+        "a stand-in password": "postgresql" + "://postgres:postgres@localhost:5432/app",
+        "a password from a variable": "postgresql" + "://app:$DB_PASS@localhost/app",
+        "a placeholder": "postgresql" + "://postgres:[YOUR-PASSWORD]@db.internal.net/app",
+        "an example host": "https" + "://ana:" + part + "@example.com/", "a link with a port": "https://site.org:8080/@ana",
+    }
+    folder = project(work / "key-shapes", {"NOW.md": "# Now\n", "list.txt": "Castellan\n"})
+    for name, value in keys.items():
+        (folder / "text.md").write_text(f"A draft.\n\nUse {value} for now.\n", encoding="utf-8")
+        code, out = run(str(scripts / "keep_out.py"), "--list", "list.txt", "text.md", cwd=folder)
+        expect(f"keep_out finds a key and does not print it: {name} (exit 1)",
+               code == 1 and "text.md:3: what looks like a key" in out and part not in out, out)
+        code, out = run(str(scripts / "check.py"), "--root", str(folder))
+        expect(f"check finds a key by its shape: {name}", "text.md holds what looks like a key" in out and part not in out, out)
+    for name, value in not_keys.items():
+        (folder / "text.md").write_text(f"A draft.\n\nUse {value} for now.\n", encoding="utf-8")
+        code, out = run(str(scripts / "keep_out.py"), "--list", "list.txt", "text.md", cwd=folder)
+        code_check, out_check = run(str(scripts / "check.py"), "--root", str(folder))
+        expect(f"neither script takes {name} for a key", code == 0 and "looks like a key" not in out_check, out + out_check)
+
+    blocks = []
+    for name in ("check.py", "keep_out.py"):
+        text = (scripts / name).read_text(encoding="utf-8")
+        blocks.append(text[text.index("# --- the shape of a key"):text.index("# --- end of the shape of a key")])
+    expect("check.py and keep_out.py share the shape of a key", blocks[0] == blocks[1])
+
+    # After a compaction the agent is told to read the "now" file again, by the name it has in this project.
+    bash = shutil.which("bash")
+    for names, now in (((), "NOW.md"), (("--names", "claude-classic"), "NEXT_STEPS.md")):
+        root = work / f"compact-{len(names)}"
+        run(str(scripts / "init.py"), str(root), "--level", "1", *names)
+        groups = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+        commands = [g["hooks"][0]["command"] for g in groups if g["matcher"] == "compact"]
+        expect(f"the template has a hook for a compacted conversation that names {now}",
+               len(commands) == 1 and f"read {now} again" in commands[0], str(commands))
+        if bash and sys.platform != "win32" and commands:
+            done = subprocess.run([bash, "-c", commands[0]], capture_output=True, text=True)
+            expect("that hook prints its line", done.returncode == 0 and now in done.stdout and not done.stderr,
+                   done.stdout + done.stderr)
+        code, out = run("checks/check.py", "--layers", cwd=root, env=env)
+        expect(f"check does not take a hook that only names {now} for one that prints it", "printed by a hook" not in out, out)
+
+    # The global rules folder loads in every project, except rules that name the paths they are for.
+    config = work / "config-rules"
+    (config / "rules" / "more").mkdir(parents=True)
+    root = project(work / "rules", {"NOW.md": "# Now\n"})
+    rules_env = {**env, "CLAUDE_CONFIG_DIR": str(config)}
+    code, out = run(str(scripts / "check.py"), "--root", str(root), env=rules_env)
+    expect("check says nothing about an empty global rules folder", "rules/" not in out, out)
+    (config / "rules" / "one.md").write_text("Say what you checked.\n" * 20, encoding="utf-8")
+    (config / "rules" / "more" / "two.md").write_text("---\ndescription: x\n---\nKeep it short.\n", encoding="utf-8")
+    (config / "rules" / "web.md").write_text("---\npaths:\n  - \"src/**\"\n---\nOnly for the site.\n", encoding="utf-8")
+    code, out = run(str(scripts / "check.py"), "--root", str(root), env=rules_env)
+    expect("check counts the global rules that load in every session, and not those with paths",
+           "ABOVE" in out and "rules/ (2 files)" in out, out)
 
 
 def outside_test(work: Path, scripts: Path) -> None:
@@ -619,6 +696,7 @@ def main() -> int:
                code == 0 and "by a written exception" in out, out)
 
         field_checks(work, scripts, env)
+        key_shapes(work, scripts, env)
         outside_test(work, scripts)
         lesson_evidence(work, scripts)
         migration_scripts(work, scripts)

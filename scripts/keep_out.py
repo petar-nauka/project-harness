@@ -5,8 +5,9 @@
     python keep_out.py --list OTHER.txt FILE_OR_FOLDER   check against another list (for tests)
 
 Fails when a text contains a phrase from the keep-out list: names, opinions about partners, embargoed
-items and internal working names that must never leave the project. Run it on every text and email
-before it leaves (STANDARD.md, rule F3).
+items and internal working names that must never leave the project. Fails also when a text holds what looks
+like a key, a token or an address with a password (rule F1); the value is never printed. Run it on every text
+and email before it leaves (STANDARD.md, rule F3).
 
 The list is the file named by "keep_out_list" in harness.json (default checks/keep-out.txt).
 List format: one phrase per line; lines starting with # are comments.
@@ -37,9 +38,9 @@ Files read: .md, .markdown, .txt, .csv, .json, .html, .htm, .eml (every text par
 code, data) are counted in a note. In a folder the task and verdict files are skipped, because they are internal by
 design; a file named on the command line is always checked.
 
-Exit code: 1 a phrase was found; 2 nothing was checked or something could not be checked: the list is
+Exit code: 1 a phrase or a key was found; 2 nothing was checked or something could not be checked: the list is
 missing, empty or unreadable, harness.json is broken, or a file could not be read (rule E5); 0 otherwise.
-A phrase found wins over a file not checked: exit 1.
+A phrase or a key found wins over a file not checked: exit 1.
 
 The idea and the list format come from icm-architect (assets/templates/keep-out.txt, scripts/quotes.py;
 https://github.com/RinDig/icm-architect, MIT License, Copyright (c) 2026 Jake Van Clief).
@@ -49,6 +50,7 @@ The code is new. Standard library only.
 from __future__ import annotations
 
 import argparse
+import base64
 import email
 import email.policy
 import html
@@ -60,11 +62,50 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+# --- the shape of a key: check.py and keep_out.py hold the same lines; scripts/selftest.py fails if they differ
+# Written in pieces so that this file does not match itself.
+KEY_SHAPE = re.compile(
+    r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}"
+    r"|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}"
+    r"|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}"
+    r"|\b[sr]k_live_[A-Za-z0-9]{16,}|\bhf_[A-Za-z0-9]{30,}|\bsb_secret_[A-Za-z0-9_-]{20,}"  # Stripe, Hugging Face, Supabase
+    r"|" + "-" * 5 + r"BEGIN [A-Z ]*PRIVATE KEY" + "-" * 5 +
+    r"|\bBearer\s+[A-Za-z0-9_\-.=]{20,}"
+    r"|(?<![A-Za-z0-9])(?:client_secret|api[_-]?key|x-auth-token|secret[_-]?key|access[_-]?token|auth[_-]?token|password)"
+    r"[\"']?\s*[:=]\s*[\"']?(?![A-Za-z]+(?:[._][A-Za-z]+)+(?![A-Za-z0-9_\-./+=]))"  # settings.api_key names a key, it is not one
+    r"[A-Za-z0-9_\-./+=]{16,}", re.I)
+PLACEHOLDER = re.compile(r"your|example|sample|placeholder|change.?me|dummy|here|xxx|\.\.\.|<|\{|\*{3}", re.I)
+SIGNED_TOKEN = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{16,}")  # a JSON web token
+ADDRESS = re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://([^\s:/@\"'<>]{0,100}):([^\s:/@\"'<>]{3,200})@([\w.-]+)", re.I)  # user:password@host
+STAND_IN = re.compile(r"\W*(?:db|my|the)?[_-]?(?:password|passwd|pass|pwd|pw|secret|postgres|root|admin|user|username|test)\W*", re.I)
+
+
+def holds_key(text: str) -> bool:
+    """Whether the text holds the shape of a key. Not taken for one: a placeholder, a token that says it is
+    public (the "anon" role of Supabase), and an address whose password is a stand-in, a variable or the user name."""
+    if any(not PLACEHOLDER.search(m.group(0)) for m in KEY_SHAPE.finditer(text)):
+        return True
+    for m in SIGNED_TOKEN.finditer(text):
+        body = m.group(1)
+        try:
+            claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        except ValueError:
+            continue
+        if isinstance(claims, dict) and claims.get("role") != "anon":
+            return True
+    for user, password, host in ADDRESS.findall(text):
+        if not (PLACEHOLDER.search(password) or STAND_IN.fullmatch(password) or password == user or password[0] in "$%["
+                or re.search(r"(?:^|\.)example(?:\.\w+)?$", host, re.I)):
+            return True
+    return False
+# --- end of the shape of a key
+
 PLAIN = {".md", ".markdown", ".txt", ".csv", ".json", ".html", ".htm"}
 OFFICE = {".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"}
 SUFFIXES = PLAIN | OFFICE | {".eml"}
 NOT_READABLE = {".pdf", ".doc", ".xls", ".ppt", ".rtf", ".msg", ".pages", ".numbers", ".key", ".epub", ".zip"}
 FALLBACK = ["cp1251", "cp1252"]
+KEY = "what looks like a key (value not shown)"
 
 WORD = re.compile(r"[^\W_]+")
 LIST_WORD = re.compile(r"[^\W_]+\*?")
@@ -254,6 +295,11 @@ def hits(text: str, phrases: list[tuple[str, list[str]]]) -> list[tuple[int, str
     return sorted(set(found))
 
 
+def key_lines(text: str) -> list[int]:
+    """The numbers of the lines that hold what looks like a key."""
+    return [number for number, line in enumerate(text.splitlines(), 1) if holds_key(line)]
+
+
 def main() -> int:
     try:
         root, config = project(Path.cwd())
@@ -281,7 +327,7 @@ def main() -> int:
 
     internal = {config.get("task_file", "task.md"), config.get("verdict_file", "verdict.md")}
     targets, passed = files(args.targets, internal)
-    checked, found, not_checked, notes = 0, 0, [], []
+    checked, found, keys, not_checked, notes = 0, 0, 0, [], []
     for path in targets:
         try:
             parts, note = units(path, fallback)
@@ -293,12 +339,13 @@ def main() -> int:
             notes.append(f"{path}: {note}")
         seen = set()
         for part, text in parts:
-            for number, shown in hits(text, phrases):
+            for number, shown in [*hits(text, phrases), *((number, KEY) for number in key_lines(text))]:
                 key = (number, shown) if path.suffix.lower() in PLAIN else (part, number, shown)
                 if key in seen:
                     continue
                 seen.add(key)
                 found += 1
+                keys += shown is KEY
                 where = f"{path} ({part}, line {number})" if part else f"{path}:{number}"
                 print(f"  HIT  {where}: {shown}")
     for item in notes:
@@ -310,6 +357,7 @@ def main() -> int:
         print(f"  NOTE  {len(passed)} files of types this check does not read were passed over: "
               + ", ".join(f"{kind} {count}" for kind, count in sorted(kinds.items())))
     print(f"Keep-out: {checked} files checked against {len(phrases)} phrases, {found} hits"
+          + (f", {keys} of them keys: take each one out, and change it if the text has already left (F1)" if keys else "")
           + (f", {len(not_checked)} not checked" if not_checked else ""))
     return 1 if found else 2 if not_checked or not checked else 0
 

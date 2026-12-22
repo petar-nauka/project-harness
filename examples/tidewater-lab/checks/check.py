@@ -45,13 +45,14 @@ What is checked, with the rule of STANDARD.md in brackets:
   safety     .env, wherever it is, and every file that holds a key or is named like one are ignored by git,
              asked of git itself where it can answer (F1). A .gitignore pattern with a comment on the same
              line does not work; a pattern whose folder was moved no longer protects it (F1, F5). The keep-out
-             list is ignored and not empty (F3, E5). Keys are found by name and by their shape; their
-             values are never printed
+             list is ignored and not empty (F3, E5). Keys are found by name and by their shape, also inside an
+             address with a user and a password; their values are never printed
   history    in a git repository: system files and folder contracts that are in no commit; the age of the last
              commit (F4)
   start      how many tokens every session reads before its task: the entry file, Claude's own notes, the "now" file;
              and, apart, what Claude Code loads from outside the folder: CLAUDE.md files in the folders above
-             and the global CLAUDE.md (in CLAUDE_CONFIG_DIR, else ~/.claude). See references/layers.md.
+             the global CLAUDE.md and the global rules/ folder (in CLAUDE_CONFIG_DIR, else ~/.claude), without the
+             rules that load on demand because they name "paths". See references/layers.md.
              A paragraph that stands both in the project and in a file loaded from outside it is a warning (B1)
 
 Exit code: 0 no failure; 1 a failure (or a warning with --strict); 2 nothing to check.
@@ -63,6 +64,7 @@ MIT License, Copyright (c) 2026 Jake Van Clief. See THIRD_PARTY_NOTICES.md. Stan
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
 import json
 import os
@@ -162,16 +164,45 @@ CODE_SECRET = re.compile(r"(^|[_.-])(creds?|credentials?|secrets?|passwords?|tok
 NOT_SECRET = re.compile(r"^(\.env\.(example|sample|template|dist|defaults)|(example|sample)\.env)$", re.I)
 KEY_TEXT_NAME = re.compile(r"(^|[^a-z])(api|keys?|tokens?)([^a-z]|$).*\.txt$", re.I)  # "API-shop.txt", "keys.txt"
 CODE_SUFFIXES = {".py", ".js", ".mjs", ".ts", ".sh", ".ps1", ".rb", ".php", ".go", ".java", ".cs"}
-# The shape of a key inside a text. Written in pieces so that this file does not match itself.
+# --- the shape of a key: check.py and keep_out.py hold the same lines; scripts/selftest.py fails if they differ
+# Written in pieces so that this file does not match itself.
 KEY_SHAPE = re.compile(
     r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}"
     r"|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}"
     r"|\bAKIA[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}"
+    r"|\b[sr]k_live_[A-Za-z0-9]{16,}|\bhf_[A-Za-z0-9]{30,}|\bsb_secret_[A-Za-z0-9_-]{20,}"  # Stripe, Hugging Face, Supabase
     r"|" + "-" * 5 + r"BEGIN [A-Z ]*PRIVATE KEY" + "-" * 5 +
     r"|\bBearer\s+[A-Za-z0-9_\-.=]{20,}"
-    r"|\b(?:client_secret|api[_-]?key|x-auth-token|secret[_-]?key|access[_-]?token|auth[_-]?token|password)"
-    r"[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9_\-./+=]{16,}", re.I)
+    r"|(?<![A-Za-z0-9])(?:client_secret|api[_-]?key|x-auth-token|secret[_-]?key|access[_-]?token|auth[_-]?token|password)"
+    r"[\"']?\s*[:=]\s*[\"']?(?![A-Za-z]+(?:[._][A-Za-z]+)+(?![A-Za-z0-9_\-./+=]))"  # settings.api_key names a key, it is not one
+    r"[A-Za-z0-9_\-./+=]{16,}", re.I)
 PLACEHOLDER = re.compile(r"your|example|sample|placeholder|change.?me|dummy|here|xxx|\.\.\.|<|\{|\*{3}", re.I)
+SIGNED_TOKEN = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{16,}")  # a JSON web token
+ADDRESS = re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://([^\s:/@\"'<>]{0,100}):([^\s:/@\"'<>]{3,200})@([\w.-]+)", re.I)  # user:password@host
+STAND_IN = re.compile(r"\W*(?:db|my|the)?[_-]?(?:password|passwd|pass|pwd|pw|secret|postgres|root|admin|user|username|test)\W*", re.I)
+
+
+def holds_key(text: str) -> bool:
+    """Whether the text holds the shape of a key. Not taken for one: a placeholder, a token that says it is
+    public (the "anon" role of Supabase), and an address whose password is a stand-in, a variable or the user name."""
+    if any(not PLACEHOLDER.search(m.group(0)) for m in KEY_SHAPE.finditer(text)):
+        return True
+    for m in SIGNED_TOKEN.finditer(text):
+        body = m.group(1)
+        try:
+            claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        except ValueError:
+            continue
+        if isinstance(claims, dict) and claims.get("role") != "anon":
+            return True
+    for user, password, host in ADDRESS.findall(text):
+        if not (PLACEHOLDER.search(password) or STAND_IN.fullmatch(password) or password == user or password[0] in "$%["
+                or re.search(r"(?:^|\.)example(?:\.\w+)?$", host, re.I)):
+            return True
+    return False
+# --- end of the shape of a key
+
+
 SCAN_SUFFIXES = {"", ".txt", ".md", ".json", ".ini", ".cfg", ".conf", ".yaml", ".yml", ".toml", ".env", ".properties",
                  ".py", ".js", ".mjs", ".ts", ".sh", ".ps1", ".bat", ".cmd", ".xml", ".csv"}
 SCAN_LIMIT = 64 * 1024  # files larger than this are data, not notes with a key in them
@@ -985,7 +1016,7 @@ def find_keys(root: Path, config: dict) -> tuple[list[str], list[str], list[str]
         if (f.suffix.lower() in SCAN_SUFFIXES and size_bytes <= SCAN_LIMIT and not NOT_SECRET.match(f.name)
                 and not any(folder in f.parents for folder in quiet)):
             try:
-                if any(not PLACEHOLDER.search(m.group(0)) for m in KEY_SHAPE.finditer(read(f))):
+                if holds_key(read(f)):
                     shaped.append(rel)
             except OSError:
                 continue
@@ -1116,7 +1147,8 @@ def check_safety(root: Path, config: dict, report: Report) -> None:
 def inherited(root: Path) -> tuple[list[tuple[str, int]], list[tuple[str, str]]]:
     """What Claude Code loads at session start from outside the project, with a rough token count:
     the CLAUDE.md files of every folder above it (its AGENTS.md files, when no CLAUDE.md is in the
-    folder or above), and the global CLAUDE.md. See references/layers.md. Also returns the texts."""
+    folder or above), the global CLAUDE.md and the global rules folder beside it. See references/layers.md.
+    Also returns the texts."""
     above = list(root.parents)
     found = [folder / name for folder in above for name in CLAUDE_FILES if (folder / name).is_file()]
     if not found and not any((root / name).is_file() for name in CLAUDE_FILES):
@@ -1130,7 +1162,8 @@ def inherited(root: Path) -> tuple[list[tuple[str, int]], list[tuple[str, str]]]
             far = path.as_posix()
         names.append(near if near.count("../") <= 2 else far)
     home = os.environ.get("CLAUDE_CONFIG_DIR")
-    user = (Path(home) if home else Path.home() / ".claude") / "CLAUDE.md"
+    settings = Path(home) if home else Path.home() / ".claude"
+    user = settings / "CLAUDE.md"
     if user.is_file() and user.resolve() not in {path.resolve() for path in found}:
         found.append(user)
         try:
@@ -1145,6 +1178,18 @@ def inherited(root: Path) -> tuple[list[tuple[str, int]], list[tuple[str, str]]]
             continue
         rows.append((name, measure(text)[2]))
         texts.append((name, text))
+    rules = []
+    for path in sorted((settings / "rules").rglob("*.md")):
+        try:
+            text = read(path)
+        except OSError:
+            continue
+        if not re.match(r"---\s*\n(?:(?!---).*\n)*?paths\s*:", text):  # with "paths" a rule loads on demand
+            rules.append((label(path), text))
+    if rules:
+        rows.append((f"{label(settings / 'rules')}/ ({len(rules)} file{'' if len(rules) == 1 else 's'})",
+                     sum(measure(text)[2] for _, text in rules)))
+        texts += rules
     return rows, texts
 
 
@@ -1250,7 +1295,10 @@ def hook_files(settings: Path, events: tuple[str, ...]) -> list[tuple[str, str]]
 
 
 def printed_file(command: str, base: Path) -> Path | None:
-    """The text file a hook command prints, when the command names one that exists: `cat ~/style.md`."""
+    """The text file a hook command prints, when the command names one that exists: `cat ~/style.md`.
+    A command that only echoes a sentence prints no file, even when the sentence names one."""
+    if re.match(r"\s*echo\b", command):
+        return None
     for token in re.findall(r"[\"']([^\"']+\.(?:md|txt))[\"']|(\S+\.(?:md|txt))\b", command):
         raw = next(t for t in token if t)
         raw = raw.replace("$HOME", str(Path.home())).replace("${HOME}", str(Path.home()))

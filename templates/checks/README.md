@@ -7,7 +7,7 @@ What checks the work after it is done. A rule that matters is checked by code, n
 | The harness | `python checks/check.py` | start and end of every session | no line marked FAIL |
 | The trend | `python checks/trend.py`, run by the session-start hook with `--save` | every session | nothing grows week after week without a reason |
 <!-- L3 -->
-| Keep-out | `python checks/keep_out.py <file or folder>` | before any text or email leaves | exit code 0. Exit code 2 means nothing was checked: that is not a pass |
+| Keep-out | `python checks/keep_out.py <file or folder>` | before any text or email leaves: phrases from the list, and keys | exit code 0. Exit code 2 means nothing was checked: that is not a pass |
 | The rubric | `rubric.md`, applied by a reviewer who did not write the text | before a text goes to its human reviewer | every criterion has a mark and a reason |
 | The walk test | `walk-test.md`, with an agent that has never seen this folder | after a larger change to the structure | the answers match the files |
 <!-- /L3 -->

@@ -2,7 +2,7 @@
 
 What changed in each release of this repository, and why. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), so the newest release comes first; release numbers follow [Semantic Versioning](https://semver.org/). The standard carries its own version: release 0.1.0 carries the Project Harness Standard 0.1.
 
-## [0.4.0] - unreleased
+## [0.4.0] - 2026-12-24
 
 Standard 0.4. For work in the cloud, with several agents at once, and without a person beside the agent. The ideas follow a series of posts by the creator of Claude Code on how he works with it; each was compared with the standard, and what could be tried was tried on a generated project (field notes 56 to 60). Still 38 rules: three changed, none was added.
 

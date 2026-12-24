@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Start a project from the templates, Project Harness standard 0.3.
+"""Start a project from the templates, Project Harness standard 0.4.
 
     python init.py DEST --level 1|2|3 [--project "Name"] [--owner "Name"] [--gemini] [--names FILE.json]
+                    [--add verify reviewer tools principles upkeep]
 
 Copies the templates for the chosen level into DEST, fills in the project name, owner and date,
 and copies the check scripts into the checks folder. It writes only files that do not exist yet
@@ -13,6 +14,15 @@ to run again with a higher level when a project grows.
   level 2  adds a plan, a task list, a knowledge router with templates, guides, folder contracts
   level 3  adds Step 0 and modes, lessons and reviews, task folders with contract and verdict,
            an inbox, a keep-out list, a skills catalogue and the walk test
+
+--add writes optional files, at any level; without it none of them is written:
+  verify      how an agent looks at its own result before it reports, and a pointer skill for Claude Code
+  reviewer    an agent of Claude Code that applies the rubric to a draft it did not write
+  tools       which tools this project relies on, and what to do when one is missing
+  principles  what the project is always, what it protects and what it does not worry about
+  upkeep      the monthly run that looks for what can be removed (rule G3), with the prompt to store
+On a project that exists already, run it with the project's own level: it adds the files and prints the rows
+for the routers.
 
 --names FILE.json renames folders and files, for a team that works in another language:
 {"knowledge": "znaniya", "lessons.md": "uroci.md", ...}. The names are replaced in the paths and
@@ -39,7 +49,7 @@ TEMPLATES = HERE.parent / "templates"
 
 LEVELS = {
     1: ["AGENTS.md", "CLAUDE.md", "NOW.md", "LOG.md", "harness.json", ".gitignore", ".env.example",
-        "memory/decisions.md", ".claude/settings.json"],
+        ".gitattributes", "memory/decisions.md", ".claude/settings.json", ".claude/settings.local.json"],
     2: ["PLAN.md", "TASKS.md", "memory/README.md",
         "knowledge/README.md", "knowledge/traps.md", "knowledge/_templates/core.md",
         "knowledge/_templates/section.md", "knowledge/sources/README.md",
@@ -51,7 +61,17 @@ LEVELS = {
 }
 SCRIPTS = {1: ["check.py", "trend.py"], 2: [], 3: ["keep_out.py", "new_task.py"]}
 CONTRACT_DIRS = {1: [], 2: ["knowledge", "guides", "checks", "memory"], 3: ["work", "inbox", "skills"]}
-SOURCE_NAME = {".gitignore": "gitignore.txt"}  # a real .gitignore inside templates/ would hide templates from git
+OPTIONS = {  # the files of --add; their templates are in templates/optional/, except the rubric of level 3
+    "verify": ["checks/verify.md", ".claude/skills/verify/SKILL.md"],
+    "reviewer": ["checks/rubric.md", ".claude/agents/reviewer.md"],
+    "tools": ["guides/tools.md"],
+    "principles": ["guides/principles.md"],
+    "upkeep": ["guides/upkeep.md"],
+}
+ROUTERS = ("checks/README.md", "guides/README.md")  # where the rows of the optional files stand
+SOURCE_NAME = {".gitignore": "gitignore.txt",  # a real .gitignore inside templates/ would hide templates from git
+               ".gitattributes": "gitattributes.txt",
+               ".claude/settings.local.json": "settings-local.json"}  # many people ignore this name in every repository
 POINTER_ROW = "| `CLAUDE.md` | A pointer that loads this file for Claude Code"  # the folder map row of the pointer
 A1_REVIEW_DAYS = 90
 PATHLIKE = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)+[\w.-]*|[\w-]+\.(?:md|txt|json))(?![\w-])")
@@ -68,7 +88,24 @@ def strip_levels(text: str, level: int) -> str:
     return text
 
 
+def strip_options(text: str, added: list[str]) -> str:
+    """Keep the rows of the optional files that were asked for, and drop the others with their markers."""
+    for option in OPTIONS:
+        block = re.compile(rf"^<!-- \+{option} -->\n(.*?)^<!-- /\+{option} -->\n", re.S | re.M)
+        text = block.sub((lambda m: m.group(1)) if option in added else "", text)
+    return text
+
+
+def option_rows(router: str, option: str) -> str:
+    """The rows that a router gets for one optional file."""
+    found = re.search(rf"^<!-- \+{option} -->\n(.*?)^<!-- /\+{option} -->\n",
+                      (TEMPLATES / router).read_text(encoding="utf-8-sig"), re.S | re.M)
+    return found.group(1) if found else ""
+
+
 def rename(path: str, names: dict[str, str]) -> str:
+    if path.startswith(".claude/"):  # the names in this folder belong to Claude Code
+        return path
     return "/".join(names.get(part, part) for part in path.split("/"))
 
 
@@ -97,6 +134,8 @@ def main() -> int:
     parser.add_argument("--gemini", action="store_true", help="add a GEMINI.md pointer")
     parser.add_argument("--names", help="JSON file that maps the default names to yours, or the name of a set in "
                                          "scripts/names-*.json, such as claude-classic")
+    parser.add_argument("--add", nargs="+", choices=sorted(OPTIONS), default=[], metavar="NAME",
+                        help="optional files: " + ", ".join(OPTIONS))
     args = parser.parse_args()
 
     if args.dest.exists() and not args.dest.is_dir():
@@ -112,6 +151,7 @@ def main() -> int:
         return 2
     names.pop("_comment", None)
     wanted = [name for level in range(1, args.level + 1) for name in LEVELS[level]]
+    wanted += [name for option in args.add for name in OPTIONS[option] if name not in wanted]
     if args.gemini:
         wanted.append("GEMINI.md")
     claude_entry = rename("AGENTS.md", names) == "CLAUDE.md"  # the entry file is CLAUDE.md: no pointer beside it
@@ -135,6 +175,8 @@ def main() -> int:
 
     for name in wanted:
         source = TEMPLATES / SOURCE_NAME.get(name, name)
+        if not source.is_file():  # without the dot, so that Claude Code does not load the templates while someone works on them
+            source = TEMPLATES / "optional" / name.replace(".claude/", "claude/")
         if not source.is_file():
             sys.exit(f"Template missing: {source}")
         text = source.read_text(encoding="utf-8-sig")
@@ -156,7 +198,7 @@ def main() -> int:
                     config.pop(key, None)
             text = json.dumps(rename_in_json(config, names), indent=2, ensure_ascii=False) + "\n"
         else:
-            text = strip_levels(text, args.level)
+            text = strip_options(strip_levels(text, args.level), args.add)
             if claude_entry:
                 text = "".join(line for line in text.splitlines(keepends=True) if not line.startswith(POINTER_ROW))
             for key, value in fill.items():
@@ -180,6 +222,21 @@ def main() -> int:
         print(f'\nharness.json was kept as it was. Set "level" to {args.level} in it and make "contract_dirs" [{dirs}]; '
               f'at level 3 also add "work_dirs", "task_file", "verdict_file", "task_templates" and "keep_out_list" '
               f'as in templates/harness.json.')
+    rows, unnamed = [], []
+    for option in args.add:
+        for router in ROUTERS:
+            if option_rows(router, option) and rename(router, names) not in written:
+                if (args.dest / rename(router, names)).is_file():
+                    rows.append((rename(router, names), rename_in_text(option_rows(router, option), names).strip()))
+                else:
+                    unnamed += [rename(target, names) for target in OPTIONS[option] if not target.startswith(".claude/")]
+    if rows:
+        print("\nNobody finds a file that no router names. Add these rows by hand:")
+        for router, text in rows:
+            print(f"  in {router}:\n    {text}")
+    if unnamed:
+        print(f"\nThis level has no router yet, so name the new files in the folder map of "
+              f"{rename('AGENTS.md', names)}: {', '.join(unnamed)}")
     checks = rename("checks/check.py", names)
     print("\nNext:\n"
           "  1. Fill in the first paragraph, the folder map and the hard rules of AGENTS.md. Delete what does not apply.\n"

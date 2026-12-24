@@ -2,6 +2,44 @@
 
 What changed in each release of this repository, and why. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), so the newest release comes first; release numbers follow [Semantic Versioning](https://semver.org/). The standard carries its own version: release 0.1.0 carries the Project Harness Standard 0.1.
 
+## [0.4.0] - 2026-12-24
+
+Standard 0.4. For work in the cloud, with several agents at once, and without a person beside the agent. The ideas follow a series of posts by the creator of Claude Code on how he works with it; each was compared with the standard, and what could be tried was tried on a generated project (field notes 56 to 60). Still 38 rules: three changed, none was added.
+
+A project that already uses the harness gets this by copying `check.py` and `trend.py` into its `checks/` folder; adding `permissions.ask` and the longer matcher from `templates/.claude/settings.json` to its own settings; copying `templates/settings-local.json` to `.claude/settings.local.json` and `templates/gitattributes.txt` to `.gitattributes`; listing `.claude/settings.local.json` in `.gitignore`; and taking the first bullet of "What every task reads", the last words of "Approval" and the section "When nobody can answer" from `templates/AGENTS.md`.
+
+### Changed in the standard
+
+- E3: the stored prompt of a scheduled run is not the owner's "yes"; when nobody can answer, the agent prepares the action, leaves it waiting and goes on. Reason: the rule assumed a conversation, and a run by the clock has none.
+- E4: the entry file also tells the agent to run the check itself when it sees no report, and an action that needs a "yes" is held by a permission rule or by the server, where they can. Reason: a cloud thread of a project runs no hooks and applies no permission rules; and "never without a yes" was only a sentence, while in auto mode the tool may push to the main branch without asking.
+- F4: in a copy that is thrown away afterwards, the agent pushes to a branch of its own once the check shows no failure. Reason: work that is not pushed is lost with the cloud computer.
+
+### Added
+
+- `references/unattended.md`: what reaches a session on the computer, in the cloud, in a thread of a project and in a scheduled run; three locks for the main branch and the hole in each; several agents at once; a prompt that works without its author.
+- The template's `.claude/settings.json` asks before a push to the main branch, a merge, a release and a change of the repository. A new `.claude/settings.local.json`, ignored by git, asks before every push on the owner's computer only. Reason for two files: a question before every push would stop a run that nobody watches.
+- `check.py` prints a line `CLOUD` in a cloud copy: which internal files git did not bring, and that a text written there waits for its keep-out check. Reason: a copy without them ended with "No failures".
+- `check.py` notes a repository with a server copy where no rule or hook of Claude Code names `git push`.
+- `init.py --add verify reviewer tools principles upkeep`: optional files that belong to no level. They are not rules, because no incident stands behind them yet.
+- `.gitattributes` in the template joins the two ends of the log when git merges branches on a computer.
+- The walk test asks what the agent does when nobody can answer.
+- This repository has permission rules of its own in `.claude/settings.json`.
+
+### Changed
+
+- Several agents at once leave `NOW.md` and `LOG.md` alone; whoever brings the branches together updates them. Reason: two agents that followed the template to the letter stopped each other with a conflict in three files.
+- `trend.py --save` keeps no record in a cloud copy unless `--cloud` is given, and reads records that a merge left out of order.
+- `templates/work/_templates/task.md` asks for the result and how it is seen, and for steps only where their order matters. Reason: a list of steps tells a strong model how to work and leaves out how to know that the work is right.
+- The warning about a missing keep-out list says what follows from it.
+
+### Fixed
+
+- `check.py` gets a real answer from git about what is ignored. Since 0.1.0 the question was put in a form that git refuses, and the script guessed from `.gitignore` without saying so. **A file with a key in it, in a repository that does not ignore it, is now a failure; until now it was a warning.** A `.env` ignored by its path is no longer reported as a failure. Run the new `check.py` once in every project you have.
+- `check.py` warns when git refuses to answer in a repository, as it does for a folder on a network drive that belongs to another user. Reason: it guessed in silence, and a key looked less serious than it was.
+- The session-start hook also runs for `resume` and `fork`. Reason: a session taken up again the next day began without a report.
+- `README.md` and `README.bg.md` gave 51 field notes, and in another place 55. The self-test now compares the number with the notes.
+- `init.py --names` leaves the folder names inside `.claude/` as they are.
+
 ## [0.3.1] - 2026-12-22
 
 The rules of the standard do not change. Four fixes from a comparison with a memory tool for Claude Code (field notes 52 to 55).
@@ -124,6 +162,7 @@ The first public release.
 - `README.md`: the example output shows the current report, and the scripts that write files are named as such. `STANDARD.md`: the list of rules the check covers matches the code.
 - Workflow: one job's failure no longer cancels the others, a job stops after 15 minutes, and the actions run on Node.js 24.
 
+[0.4.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.4.0
 [0.3.1]: https://github.com/petar-nauka/project-harness/releases/tag/v0.3.1
 [0.3.0]: https://github.com/petar-nauka/project-harness/releases/tag/v0.3.0
 [0.2.1]: https://github.com/petar-nauka/project-harness/releases/tag/v0.2.1

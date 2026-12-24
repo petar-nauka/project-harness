@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Move text between files word for word, with its links rebased, Project Harness standard 0.3.
+"""Move text between files word for word, with its links rebased, Project Harness standard 0.4.
 
     python move_text.py --map map.tsv [--root DIR]            show what would move, and check the map
     python move_text.py --map map.tsv [--root DIR] --apply    write the new files

@@ -12,6 +12,7 @@ What was decided, when, why and who. A decision that replaces an earlier one get
 | 2026-11-18 | The name of the second site is embargoed until its permit is issued. Added to the keep-out list | Permit pending | Lena |
 | 2026-12-08 | The folder moves to the Project Harness Standard 0.2: the session-start hook also runs the trend | To see the entry file grow before it passes its budget | Lena |
 | 2026-12-13 | The folder moves to the Project Harness Standard 0.3: lessons say when they apply and what they rest on; changes to the harness get their effect recorded | So that rule G3 can tell what to remove | Lena |
+| 2026-12-24 | The folder moves to the Project Harness Standard 0.4: a section for runs in which nobody can answer; a question before a push to the main branch, a merge or a release; a task names its result | Drafts may now be made in the cloud, where Lena is not beside the agent | Lena |
 
 ## What changes to the harness did
 

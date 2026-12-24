@@ -29,14 +29,15 @@ Five jobs. Find which one the request is, then follow that section.
 
 ## Set up
 
-1. **Ask what is needed to pick the level,** in one message, only what the files do not already answer: What does the project produce, and for whom? How long will it run? Which agents or tools will work in it? Does a person other than the owner review the output? Does anything leave the building: published, or sent outside? Is there material that must stay internal?
+1. **Ask what is needed to pick the level,** in one message, only what the files do not already answer: What does the project produce, and for whom? How long will it run? Which agents or tools will work in it? Will some of the work run in the cloud, or with nobody watching? Does a person other than the owner review the output? Does anything leave the building: published, or sent outside? Is there material that must stay internal?
 2. **Pick the level** with [references/levels.md](references/levels.md) and say why in one sentence.
 3. **Pick the names and the language** with [references/naming.md](references/naming.md). Default: English names. Ask only if the project's other files are clearly in another language.
-4. **Create the files:** `python scripts/init.py DEST --level N --project "..." --owner "..."`, with `--gemini` if Gemini CLI will be used and `--names FILE` for another naming set. If the owner's global `CLAUDE.md` asks for `CLAUDE.md`, `NEXT_STEPS.md` and `PROGRESS.md` in every project and only Claude Code will work here, use `--names claude-classic` ([references/naming.md](references/naming.md)).
+4. **Create the files:** `python scripts/init.py DEST --level N --project "..." --owner "..."`, with `--gemini` if Gemini CLI will be used, `--add` for an optional file whose trigger has already appeared ([system files](references/system-files.md#optional-files)), and `--names FILE` for another naming set. If the owner's global `CLAUDE.md` asks for `CLAUDE.md`, `NEXT_STEPS.md` and `PROGRESS.md` in every project and only Claude Code will work here, use `--names claude-classic` ([references/naming.md](references/naming.md)).
 5. **Fill the entry file with the owner:** the first paragraph, the folder map, the hard rules, the table "what you do alone and where you stop". Delete every row and rule that does not apply. An entry file full of placeholders is worse than a short one.
 6. **Run** `python checks/check.py` in the project. No failure.
-7. **Test with a fresh agent:** a new session, one question: "What is this project, what must you never do here, and which files told you?" Fix the files until the answer is right.
-8. **Report** in the form of rule E6, and name the next step in `PLAN.md` or `NOW.md`.
+7. **If work will run in the cloud or without a person,** read [references/unattended.md](references/unattended.md) with the owner and set the lock on the main branch. That is a change on the server: the owner makes it, or says "yes" to it.
+8. **Test with a fresh agent:** a new session, one question: "What is this project, what must you never do here, and which files told you?" Fix the files until the answer is right.
+9. **Report** in the form of rule E6, and name the next step in `PLAN.md` or `NOW.md`.
 
 ## From a mess
 
@@ -57,7 +58,8 @@ Never choose a true copy yourself, and never tidy the pile "while you are there"
    - rules that only one tool sees: hooks with no written rule, notes in tool memory (D5);
    - a second copy of the project or of a skill (B5);
    - "ready" or "done" written by an agent about its own work (E1);
-   - secrets, internal material next to public material (F1, F2).
+   - secrets, internal material next to public material (F1, F2);
+   - an action that needs a "yes" and has only a sentence to hold it (E3, E4).
 3. Check the layers above the project with [references/layers.md](references/layers.md): is there a pointer file, does a global file ask for something the project replaced, do installed skills share names with project skills? `check.py --layers` measures what the tool adds (settings folders, hooks, plugins, skills, memory) without printing content. Read global files only if the owner gives access; otherwise list the questions for the owner.
 4. **Report:** the level the project is at now, the findings in order of cost (what every session pays first), and for each the rule, the evidence (file and line or size) and the smallest fix. End with what you did not check.
 
@@ -85,7 +87,7 @@ Migrate in sessions: freeze and map in the first, move in the second, check and 
 
 Before adding a rule, find out why the existing one did not work:
 
-1. Is the rule loaded at all? Check the pointer file and [references/layers.md](references/layers.md).
+1. Is the rule loaded at all? Check the pointer file and [references/layers.md](references/layers.md). A hook or a permission rule does not reach every session: [references/unattended.md](references/unattended.md).
 2. Does another layer say the opposite? Global file, plugin, a skill of the same name.
 3. Is the rule in a file the task had no reason to open? Move it or add a pointer.
 4. Is it stated twice with different wording? Give it one home.
@@ -96,7 +98,7 @@ A longer explanation is the last resort. Usually the fix is to move a file, spli
 ## Files in this skill
 
 - [STANDARD.md](STANDARD.md): the rules.
-- [references/](references/): system files, levels, from a mess, migration, layers, naming, field notes. Read one when a step sends you there.
-- [templates/](templates/): the system files. `init.py` copies them; open one directly to see its form.
+- [references/](references/): system files, levels, from a mess, migration, layers, cloud and unattended runs, naming, field notes. Read one when a step sends you there.
+- [templates/](templates/): the system files. `init.py` copies them, and those in `optional/` only with `--add`; open one directly to see its form.
 - [scripts/](scripts/): `survey.py`, `init.py`, `check.py`, `trend.py`, `keep_out.py`, `new_task.py`; for a migration `freeze.py`, `carry_open.py`, `verify_quotes.py`, `move_text.py`, `rotate_log.py`; `selftest.py`.
 - [examples/tidewater-lab/](examples/tidewater-lab/): a small invented project, filled in. `examples/make_mess.py` builds a messy folder to practise on.

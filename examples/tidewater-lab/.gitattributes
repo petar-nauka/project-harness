@@ -1,0 +1,4 @@
+# Two branches that both add lines at the end of these files are joined when git merges them on a computer.
+# GitHub's merge button does not seem to follow this, so several agents at once leave these files alone (AGENTS.md).
+LOG.md merge=union
+.harness/history.jsonl merge=union

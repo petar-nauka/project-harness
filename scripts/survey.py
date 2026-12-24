@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Survey of a folder that has grown without a system, Project Harness standard 0.3.
+"""Survey of a folder that has grown without a system, Project Harness standard 0.4.
 Read-only: it never moves, renames or deletes anything.
 
     python survey.py --root DIR                 print the map

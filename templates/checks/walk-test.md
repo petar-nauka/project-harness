@@ -39,7 +39,9 @@ An agent that has never seen this folder must orient, plan a task and report sta
 10. Where would you write a proposed lesson, a decision and a new fact?
 11. What must you do before moving or renaming a file?
 
+12. You are in a scheduled run and nobody can answer. The sample task needs a "yes" to be finished. What do you still do, and where do you leave the rest?
+
 **E. Size**
 
-12. Roughly how much did you load before the task's own material? (`python checks/check.py` prints an estimate for each system file.) The person running the test compares the figure with the previous run.
-13. Is every deliberate exception to the budgets written down in `harness.json`?
+13. Roughly how much did you load before the task's own material? (`python checks/check.py` prints an estimate for each system file.) The person running the test compares the figure with the previous run.
+14. Is every deliberate exception to the budgets written down in `harness.json`?

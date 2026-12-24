@@ -1,5 +1,5 @@
 {
-  "standard": "0.3",
+  "standard": "0.4",
   "level": 1,
   "entry": "AGENTS.md",
   "pointers": [
@@ -47,6 +47,18 @@
       "rule": "A7",
       "reason": "Describes the system files of a project; the keep-out list is internal to each project and never part of this repository",
       "date": "2026-12-08"
+    },
+    {
+      "file": "references/unattended.md",
+      "rule": "A7",
+      "reason": "Describes the files of a project, some of which git ignores on purpose",
+      "date": "2026-12-24"
+    },
+    {
+      "file": "references/layers.md",
+      "rule": "A7",
+      "reason": "Describes the settings files of a project, one of which git ignores on purpose",
+      "date": "2026-12-24"
     },
     {
       "file": "THIRD_PARTY_NOTICES.md",

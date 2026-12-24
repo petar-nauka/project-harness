@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Move the older months of a log to the archive, word for word, Project Harness standard 0.3.
+"""Move the older months of a log to the archive, word for word, Project Harness standard 0.4.
 
     python rotate_log.py LOG.md --keep-from 2026-11-25 [--to _archive] [--apply] [--carried]
     python rotate_log.py LOG.md --keep-kb 40           [--to _archive] [--apply] [--carried]

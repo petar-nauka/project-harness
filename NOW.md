@@ -1,16 +1,18 @@
 # Now: Project Harness
 
-Updated 2026-12-22. This file lists what is open. What is finished goes to `CHANGELOG.md` and leaves this file.
+Updated 2026-12-24. This file lists what is open. What is finished goes to `CHANGELOG.md` and leaves this file.
 
 ## Waiting on Petar
 
-Nothing at the moment.
+1. Protect the branch `main` on GitHub: Settings, Rules, Rulesets. The steps are in `references/unattended.md`. An agent cannot decide this.
+2. A link to the posts that 0.4 follows, for "Sources and credit" in `STANDARD.md`. The text was read from a file, without its address.
 
 ## Next for the agent
 
 1. Run `check.py --layers` and `trend.py` on two real projects, read-only, and compare with the morning's figures. Not done yet: the network drive that holds them could not be opened from the session that wrote 0.2.
 2. Collect feedback from the first projects outside the five the standard came from. A finding that recurs becomes a field note, then a rule or a check (rule D4).
 3. See the `compact` hook work in a real session: run `/compact` in a project made from the template and check that the agent reads `NOW.md` again. The self-test runs the command, not Claude Code.
+4. Start one cloud thread of a project in a repository made from the template, and ask it the question at the end of `references/unattended.md`. That part of 0.4 rests on the documentation only.
 
 ## Later
 

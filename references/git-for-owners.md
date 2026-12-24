@@ -11,7 +11,7 @@ Git keeps the earlier versions of a whole folder. It is like the version history
 | **pull** | Brings the snapshots from the server copy to your folder | No (it receives) |
 | **ignored** | A file listed in `.gitignore`: git never puts it in a snapshot, so it can never be pushed | No |
 
-So an agent that commits after each step of its work gives you a way back, and uploads nothing. The standard asks for exactly that during a migration (rule F4). A push happens only when you ask for it.
+So an agent that commits after each step of its work gives you a way back, and uploads nothing. The standard asks for exactly that during a migration (rule F4). A push happens only when you ask for it, with one exception: an agent that works in the cloud pushes to a branch of its own, because the computer it works on is taken back afterwards. Your main branch does not change until you accept that branch ([more](unattended.md)).
 
 ## Is my folder a git repository, and does it have a copy on a server?
 

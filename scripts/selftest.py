@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,7 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+os.environ.pop("CLAUDE_CODE_REMOTE", None)  # the same result on a computer and in a cloud session
 failed = []
 
 
@@ -309,6 +311,157 @@ def key_shapes(work: Path, scripts: Path, env: dict) -> None:
     code, out = run(str(scripts / "check.py"), "--root", str(root), env=rules_env)
     expect("check counts the global rules that load in every session, and not those with paths",
            "ABOVE" in out and "rules/ (2 files)" in out, out)
+
+
+def unattended(work: Path, scripts: Path, env: dict) -> None:
+    """Cloud copies, parallel agents and runs without a person, since 0.4 (field notes 56 to 60)."""
+    cloud = {**env, "CLAUDE_CODE_REMOTE": "true"}
+    root = work / "unattended"
+    run(str(scripts / "init.py"), str(root), "--level", "3", "--owner", "Owner")
+
+    # What holds an action that needs a "yes": which question goes with the repository, and which stays here.
+    shared = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    local = json.loads((root / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
+    asks = shared["permissions"]["ask"]
+    expect("the template asks before a push to the main branch, a merge and a release (E3)",
+           {"Bash(git push * main)", "Bash(gh pr merge *)", "Bash(gh release *)"} <= set(asks), str(asks))
+    expect("the question before every push stands only in the settings of one computer",
+           "Bash(git push *)" in local["permissions"]["ask"] and "Bash(git push *)" not in asks, str(asks))
+    started = "|".join(group["matcher"] for group in shared["hooks"]["SessionStart"]).split("|")
+    expect("the session-start hooks cover every way a session starts",
+           sorted(started) == ["clear", "compact", "fork", "resume", "startup"], str(started))
+    entry = (root / "AGENTS.md").read_text(encoding="utf-8")
+    expect("the entry file says what to do without a report and without a person (E3, E4)",
+           "If you see none" in entry and "## When nobody can answer" in entry and "waiting: keep-out check" in entry)
+    entry = (work / "level1" / "AGENTS.md").read_text(encoding="utf-8")
+    expect("at level 1 it says so too, and names no file of level 3",
+           "## When nobody can answer" in entry and "keep-out" not in entry and "task folder" not in entry)
+
+    if not has_git():
+        return
+
+    def sh(folder: Path, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                              capture_output=True, text=True, encoding="utf-8")
+
+    # A copy made with git has none of the internal files, and says so in the cloud.
+    (root / "checks" / "keep-out.txt").write_text("Castellan\n", encoding="utf-8")
+    (root / "inbox" / "minutes.md").write_text("internal\n", encoding="utf-8")
+    git_repo(root)
+    sh(root, "checkout", "-q", "-b", "main")
+    sh(root, "add", "-A")
+    sh(root, "commit", "-q", "-m", "start")
+    tracked = sh(root, "ls-files").stdout
+    expect("git takes neither the keep-out list nor the settings of this computer",
+           "keep-out.txt" not in tracked and "settings.local.json" not in tracked and ".claude/settings.json" in tracked, tracked)
+    copy = work / "unattended-copy"
+    subprocess.run(["git", "clone", "-q", str(root), str(copy)], capture_output=True)
+    code, out = run("checks/check.py", "--brief", cwd=copy, env=cloud)
+    line = next((l for l in out.splitlines() if l.startswith("CLOUD")), "")
+    expect("check names what a cloud copy does not hold, also with --brief (E5)",
+           all(name in line for name in ("checks/keep-out.txt", "inbox/", "knowledge/sources/", "waiting: keep-out check")), out)
+    code, out = run("checks/check.py", cwd=copy, env=env)
+    expect("check says nothing about the cloud on a computer, but why the list is missing",
+           "CLOUD" not in out and "a copy made with git never holds it" in out, out)
+    code, out = run("checks/check.py", cwd=root, env=cloud)
+    expect("check does not call a folder missing that is there", "inbox/" not in next(
+        (l for l in out.splitlines() if l.startswith("CLOUD")), ""), out)
+    code, out = run("checks/keep_out.py", "work", cwd=copy, env=cloud)
+    expect("keep_out says that nothing was checked in a copy without the list (exit 2)", code == 2, out)
+
+    # Git itself says what is ignored; the lines of .gitignore alone give the wrong answer here (field note 60).
+    asked = project(work / "ask-git", {"NOW.md": "# Now\n", "tool/.env": "KEY=1\n", ".gitignore": "tool/.env\n"})
+    git_repo(asked)
+    code, lines, out = check_lines(scripts, asked)
+    expect("check asks git about a .env that is ignored by its path", code == 0 and "ok .env is ignored by git" in lines, out)
+    (asked / "note.txt").write_text("token = sk-" + "a1B2" * 8 + "\n", encoding="utf-8")
+    code, lines, out = check_lines(scripts, asked)
+    expect("check fails a key in a repository that does not ignore the file (exit 1)",
+           code == 1 and any(line.startswith("FAIL note.txt holds") for line in lines), out)
+
+    # A repository in which git refuses to answer: the check says so instead of guessing in silence.
+    refused = project(work / "git-refuses", {"NOW.md": "# Now\n", ".git": "gitdir: nowhere\n",
+                                             "note.txt": "token = sk-" + "a1B2" * 8 + "\n"})
+    code, lines, out = check_lines(scripts, refused)
+    text = "\n".join(lines)
+    expect("check says when git gives no answer in a repository (E5)",
+           "warn git gave no answer in this repository" in text and "becomes a git repository" not in text, text or out)
+
+    # A server copy and nothing that asks before a push.
+    code, out = run("checks/check.py", cwd=copy, env=env)
+    expect("check is quiet about pushes when a rule asks before them", "names git push" not in out, out)
+    (copy / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    code, out = run("checks/check.py", cwd=copy, env=env)
+    expect("check notes that nothing asks before a push (E3)", "names git push" in out, out)
+
+    # The trend keeps no record in a cloud copy, where each branch would add its own.
+    history = copy / ".harness" / "history.jsonl"
+    run("checks/trend.py", "--save", cwd=copy, env=cloud)
+    kept = history.exists()
+    run("checks/trend.py", "--save", "--cloud", cwd=copy, env=cloud)
+    expect("trend keeps no record in a cloud copy, unless --cloud is given", not kept and history.is_file())
+    history.write_text("".join(json.dumps({"date": d, "entry_kb": kb}) + "\n"
+                               for d, kb in (("2026-02-02", 1.0), ("2026-01-01", 0.0))), encoding="utf-8")
+    code, out = run("checks/trend.py", cwd=copy, env=env)
+    expect("trend compares with the latest record when a merge left them out of order",
+           "since 2026-02-02" in out.splitlines()[0], out)
+
+    # Two agents that finish at once: the log is joined on a computer.
+    for name in ("a", "b"):
+        sh(root, "checkout", "-q", "-b", name, "main")
+        with (root / "LOG.md").open("a", encoding="utf-8", newline="\n") as f:
+            f.write(f"\n## 2026-12-25\n\n- Agent {name}: finished.\n")
+        sh(root, "commit", "-q", "-am", name)
+    done = sh(root, "merge", "-q", "a", "-m", "both")
+    log = (root / "LOG.md").read_text(encoding="utf-8")
+    expect("git joins the log of two branches on a computer",
+           done.returncode == 0 and "Agent a: finished." in log and "Agent b: finished." in log, done.stdout + done.stderr)
+
+
+def optional_files(work: Path, scripts: Path, env: dict) -> None:
+    """init.py --add: files that belong to no level."""
+    names = ("verify", "reviewer", "tools", "principles", "upkeep")
+    files = ("checks/verify.md", ".claude/skills/verify/SKILL.md", ".claude/agents/reviewer.md", "checks/rubric.md",
+             "guides/tools.md", "guides/principles.md", "guides/upkeep.md")
+    for level in (1, 2, 3):
+        root = work / f"optional{level}"
+        code, out = run(str(scripts / "init.py"), str(root), "--level", str(level), "--owner", "Owner", "--add", *names)
+        expect(f"init --add writes the optional files at level {level}",
+               code == 0 and all((root / name).is_file() for name in files), out)
+        text = "".join((root / name).read_text(encoding="utf-8") for name in files)
+        expect(f"they hold no marker and no empty field at level {level}", "<!--" not in text and "{{" not in text, text)
+        code, out = run("checks/check.py", cwd=root, env=env)
+        expect(f"check passes with them at level {level}, and every router names them",
+               code == 0 and "does not name" not in out and "not found" not in out, out)
+    text = (work / "level3" / "checks" / "README.md").read_text(encoding="utf-8")
+    expect("without --add no router names them", "verify.md" not in text and "<!--" not in text, text)
+    code, out = run(str(scripts / "init.py"), str(work / "level2"), "--level", "2", "--add", "verify")
+    expect("init --add on a project that exists prints the row for its router",
+           code == 0 and "in checks/README.md:" in out and "| `verify.md`" in out, out)
+    root = work / "optional-names"
+    naming = work / "naming.json"
+    naming.write_text(json.dumps({"skills": "umeniya", "checks": "proverki"}), encoding="utf-8")
+    code, out = run(str(scripts / "init.py"), str(root), "--level", "3", "--add", "verify", "--names", str(naming))
+    skill = root / ".claude" / "skills" / "verify" / "SKILL.md"
+    expect("another naming set leaves the folders of Claude Code alone, and the skill follows the new name",
+           skill.is_file() and "`proverki/verify.md`" in skill.read_text(encoding="utf-8"), out)
+
+
+def numbers_in_pages() -> None:
+    """The pages give the number of rules and field notes; both had drifted before 0.4."""
+    page = {name: (REPO / name).read_text(encoding="utf-8")
+            for name in ("README.md", "README.bg.md", "STANDARD.md", "references/field-notes.md")}
+    notes = [int(n) for n in re.findall(r"^\*\*(\d+)\. ", page["references/field-notes.md"], re.M)]
+    rules = len(re.findall(r"^- \*\*[A-G]\d+ \(L\d\)", page["STANDARD.md"], re.M))
+    expect("the field notes are numbered without a gap", notes == list(range(1, len(notes) + 1)), str(notes))
+    said = [re.search(pattern, page[name]) for name, pattern in (
+        ("README.md", r"list (\d+) such cases"), ("README.md", r"(\d+) things that went wrong"), ("README.bg.md", r"описват (\d+) такива"))]
+    expect("the pages give the right number of field notes", all(m and int(m.group(1)) == len(notes) for m in said),
+           f"{len(notes)} notes; the pages say {[m and m.group(1) for m in said]}")
+    said = [re.search(pattern, page[name]) for name, pattern in (
+        ("README.md", r"(\d+) short rules"), ("README.bg.md", r"(\d+) кратки правила"))]
+    expect("the pages give the right number of rules", all(m and int(m.group(1)) == rules for m in said),
+           f"{rules} rules; the pages say {[m and m.group(1) for m in said]}")
 
 
 def outside_test(work: Path, scripts: Path) -> None:
@@ -700,6 +853,9 @@ def main() -> int:
         outside_test(work, scripts)
         lesson_evidence(work, scripts)
         migration_scripts(work, scripts)
+        unattended(work, scripts, env)
+        optional_files(work, scripts, env)
+        numbers_in_pages()
 
         code, out = run(str(scripts / "check.py"), "--root", str(REPO), "--strict")
         expect("the repository passes its own check", code == 0, out)

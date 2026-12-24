@@ -2,7 +2,9 @@
 
 A project's files are not the only instructions an agent receives. Global files, plugins, hooks, installed skills and a tool's own memory arrive too, and they were written at other times for other purposes. Most confusing behaviour in a well-built harness comes from a collision between layers, not from the harness.
 
-The statements about Claude Code were checked against its documentation on 7 December 2026, and those on hooks and skills again on 8 December 2026 ([memory](https://code.claude.com/docs/en/memory), [skills](https://code.claude.com/docs/en/skills), [hooks](https://code.claude.com/docs/en/hooks)). Tools change; check again before relying on a detail. Statements about other tools are marked "test it".
+This page describes a session on the owner's computer. A session in the cloud loads less: see [cloud, parallel agents and runs without a person](unattended.md).
+
+The statements about Claude Code were checked against its documentation on 7 December 2026, and those on hooks and skills again on 8 and 24 December 2026 ([memory](https://code.claude.com/docs/en/memory), [skills](https://code.claude.com/docs/en/skills), [hooks](https://code.claude.com/docs/en/hooks)). Tools change; check again before relying on a detail. Statements about other tools are marked "test it".
 
 ## The layers, from widest to narrowest
 
@@ -31,6 +33,7 @@ Rule D5 follows from the last row: what only one tool remembers does not exist f
 **Skills.**
 - Skills load from the personal folder (`~/.claude/skills/`), the project folder (`.claude/skills/`), plugins, and the account. A plain `skills/` folder in a project root is not one of these places.
 - When a personal and a project skill share a name, the personal one wins. Plugin skills are namespaced and do not collide.
+- A project skill replaces a skill that comes with Claude Code under the same name. The optional `verify` of this standard replaces the built-in one, which builds and runs an application; a personal skill named `verify` would win over both.
 - A setting, `skillOverrides`, changes what Claude sees of a named skill: `on`, `name-only` (the name without the description), `user-invocable-only` (hidden from Claude, still in the `/` menu) or `off`. It does not reach plugin skills; those are managed through `/plugin`.
 - Each skill's description is read at session start, cut at 1,536 characters. The full skill loads only when it is used.
 
@@ -39,6 +42,7 @@ So a harness that keeps its skills in `skills/`, as the one true copy for every 
 **Hooks.**
 - The output of a `SessionStart` hook is added to the context when the hook exits with code 0. That makes it the right place for the harness check: every session starts knowing which links are broken and which tasks wait.
 - What a hook adds to the context is capped at 10,000 characters. Above that, Claude Code saves the output to a file and passes its path with the first 2,000 characters, and Claude is not asked to read the file. Run the check with `--brief`.
+- `SessionStart` says how the session started: `startup`, `resume`, `clear`, `compact` or `fork`. The template runs the check for all but `compact`. Until 0.4 it left out `resume` and `fork`, so a session taken up again the next day began without a report.
 - `SessionStart` fires again after a compaction, with the matcher `compact`. Claude Code then loads the project's `CLAUDE.md` again, but not the files the agent had read. The template has a second hook for this: one line that tells the agent to read the "now" file and its task again (checked on 22 December 2026).
 - `SessionEnd` is the wrong place: those hooks share a budget of 1.5 seconds, and the documentation lists no output of theirs that reaches the model.
 - A `Stop` hook can send the agent back to finish something, for example to record its work. It does so by returning `"decision": "block"` with a `"reason"`, which is what Claude reads next. A `systemMessage` is shown to the person and never reaches Claude, so a hook that only sets it changes nothing in the work.
@@ -53,6 +57,11 @@ Hooks exist for one tool. Every rule a hook enforces is also written in a file t
 - Claude Code keeps its global files in `~/.claude/` unless the variable `CLAUDE_CONFIG_DIR` names another folder. Someone with two accounts, for example a personal one and one for an organisation, often has two folders: `~/.claude` and `~/.claude-<name>`, with the variable set for the second.
 - Each folder has its own global `CLAUDE.md`, its own `settings.json` with its own hooks, its own skills and its own memory of each project. A hook in one folder does nothing in a session of the other account: a style that a hook adds to every message must be in both, or the two accounts work under different instructions.
 - `check.py --layers` measures, for each folder it finds (`CLAUDE_CONFIG_DIR`, `~/.claude`, `~/.claude-*`): the global `CLAUDE.md`, the project's memory index, the files that hooks print at session start or with every message, the plugins that have a session-start hook, and the descriptions of the skills. It prints names and sizes, never content, and warns when the folders differ in what they add to every message.
+
+**Permission rules.**
+- An `ask` rule stops for a person even in auto mode, also when the command is part of a longer line. It matches the command as it is usually written: `Bash(git push *)` does not see `git -C . push`.
+- `.claude/settings.json` goes with the repository; `.claude/settings.local.json` stays on one computer. So the template asks before a push to the main branch, a merge and a release in the first, and before every push in the second.
+- A rule for `Bash` does not cover PowerShell. The template names both for `git push` on the owner's computer.
 
 ## Other tools
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Carry every open item of the old state files into one new BACKLOG.md, Project Harness standard 0.3.
+"""Carry every open item of the old state files into one new BACKLOG.md, Project Harness standard 0.4.
 
     python carry_open.py --from NEXT_STEPS.md TASKS.md PROGRESS.md --to BACKLOG.md
                          [--frozen _archive/2026-12-08] [--markers "⬜,🔄,⏸,waiting,TODO"] [--root DIR]

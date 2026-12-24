@@ -11,6 +11,9 @@ knowledge/sources/*
 inbox/*
 !inbox/README.md
 
+# Settings of Claude Code for this computer only
+.claude/settings.local.json
+
 # Caches and editor files
 __pycache__/
 *.py[cod]

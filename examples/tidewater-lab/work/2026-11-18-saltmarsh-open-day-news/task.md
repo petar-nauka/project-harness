@@ -13,12 +13,17 @@ Asked on 2026-11-18: "Write up the open day for the website. Short. People shoul
 
 Do not load: `inbox/`, `memory/reviews/` (internal; the lessons already carry what matters), the newsletter archive.
 
+## Result
+
+A reader who missed the open day knows what the visitors saw and when they can come themselves. 150 to 300 words, every figure and date from a row marked FACT or PLANNED.
+
+Seen by: reading the draft beside the rows it uses, and listing each figure and date with its row in `verdict.md`.
+
 ## Steps
 
 1. If an input is missing or empty, stop and say which.
-2. Draft 150 to 300 words from rows marked FACT or PLANNED only. Use the "safe wording" column where it is filled.
-3. Check every figure and date against its row. List them in `verdict.md`.
-4. Run `python checks/keep_out.py work/2026-11-18-saltmarsh-open-day-news/draft.md` from the project root.
+2. Use the "safe wording" column where it is filled.
+3. Run `python checks/keep_out.py work/2026-11-18-saltmarsh-open-day-news/draft.md` from the project root.
 
 ## Outputs
 

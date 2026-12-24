@@ -13,6 +13,19 @@ The repository holds four things:
 
 ![Project Harness: Claude Code, Codex and Gemini CLI read the same context, guides, memory and checks, with human review and approval at the end](assets/project-harness.jpg)
 
+## New in 0.4
+
+For work in the cloud, with several agents at once, or with nobody beside the agent.
+
+- **A "no" that holds by itself.** Claude Code asks before a push to the main branch, a merge or a release, and on your own computer before every push. Until now that was only a sentence. A cloud thread of a project does not follow these rules; there the lock is a protected branch on the server.
+- **A key that git would take is a failure.** Until now it was only a warning, because of a fault in how the check asked git. Run the new `check.py` once in every project you have.
+- **When nobody can answer.** A stored prompt is not a "yes". The agent does what needs none, pushes to a branch of its own, prepares the rest and leaves it waiting for you.
+- **The check says what is not there.** In a cloud copy it names the internal files that git did not bring, and an agent that sees no report runs the check itself.
+- **Several agents at once** no longer change the same two files.
+- **Optional files:** a look at one's own result, a reviewer, the tools, principles and risks, a monthly upkeep. `init.py --add` writes the ones you name; they are not rules.
+
+What reaches which kind of session: [cloud, parallel agents and runs without a person](references/unattended.md). The ideas follow posts by the creator of Claude Code on how he works with it. See [CHANGELOG.md](CHANGELOG.md).
+
 ## New in 0.3
 
 - **Lessons with evidence.** Each lesson says when it applies, what to do, what it rests on and how sure it is. With no evidence there is no lesson, and the check warns about one without.
@@ -40,7 +53,7 @@ Learnt from moving one large working project to the standard, where what every s
 
 When an agent's work goes wrong in a long project, the model is rarely the cause. Three things are usually missing: the context in one place, a sensor for what a human reviewer would catch, and a memory for what the last review taught. And one thing is usually too much: an instruction file that has grown for months, read in full by every session, with decisions stacked on decisions.
 
-In one real project the instruction file had 179 lines and weighed 75 KB. In another, the file of next steps reached 95 KB, most of them done. A status column in a folder map was wrong two days after it was written. Five skills existed under the same name in three places, and no two copies were identical. The [field notes](references/field-notes.md) list fifty-one such cases and the rule that came of each.
+In one real project the instruction file had 179 lines and weighed 75 KB. In another, the file of next steps reached 95 KB, most of them done. A status column in a folder map was wrong two days after it was written. Five skills existed under the same name in three places, and no two copies were identical. The [field notes](references/field-notes.md) list 60 such cases and the rule that came of each.
 
 ## The idea in one table
 
@@ -94,6 +107,14 @@ If you work only with Claude Code and your global `CLAUDE.md` asks for `CLAUDE.m
 python scripts/init.py path/to/project --level 2 --names claude-classic
 ```
 
+Optional files, in a new project or in one that exists already:
+
+```
+python scripts/init.py path/to/project --level 2 --add verify upkeep
+```
+
+[System files](references/system-files.md#optional-files) says what each one is for and when to take it.
+
 A folder full of documents, versions and copies:
 
 ```
@@ -117,7 +138,7 @@ As a skill: put this folder, named `project-harness`, where your agent looks for
 The output for the practice folder that `examples/make_mess.py` builds, placed inside a larger folder that has a `CLAUDE.md` of its own, with `--brief` (the paths are shortened):
 
 ```
-Project Harness check 0.3  /projects/clients/outreach  (names guessed, no harness.json)
+Project Harness check 0.4  /projects/clients/outreach  (names guessed, no harness.json)
 
 ENTRY
   FAIL  CLAUDE.md: 111 lines, 24.6 KB, about 6,289 tokens; over the budget 150 lines, 16 KB (A2)
@@ -157,10 +178,11 @@ references/
   from-a-mess.md       from a pile of documents: survey, declare, then one task at a time
   migration.md         from one overgrown instruction file to the standard, with numbers from one migration
   layers.md            global, project, folder and tool: what loads when, and where they collide
+  unattended.md        cloud, parallel agents, runs without a person: what is missing there and what takes its place
   naming.md            roles and names; other languages; the names Claude Code users already have
   git-for-owners.md    a snapshot is not an upload: git in plain words
-  field-notes.md       fifty-five things that went wrong and the rule that came of each
-templates/             the system files, with level markers
+  field-notes.md       60 things that went wrong and the rule that came of each
+templates/             the system files, with level markers; optional/ for init.py --add
 scripts/
   survey.py            the map of a folder that grew without a system; read-only
   init.py              start a project at level 1, 2 or 3; never overwrites
@@ -189,7 +211,7 @@ examples/
 
 ## Version and tests
 
-Version 0.3. The rules come from daily use in five projects; the scripts and the templates are new. `scripts/selftest.py` tests them, and a workflow runs it on Linux, Windows and macOS at every push. On Windows, use `py` where these pages say `python` if that is how Python is started there. Releases and their notes are in [CHANGELOG.md](CHANGELOG.md). Expect changes. Rule G3 applies to the standard too: a rule that never fires will be removed.
+Version 0.4. The rules come from daily use in five projects; the scripts and the templates are new. `scripts/selftest.py` tests them, and a workflow runs it on Linux, Windows and macOS at every push. On Windows, use `py` where these pages say `python` if that is how Python is started there. Releases and their notes are in [CHANGELOG.md](CHANGELOG.md). Expect changes. Rule G3 applies to the standard too: a rule that never fires will be removed.
 
 ## Licence
 

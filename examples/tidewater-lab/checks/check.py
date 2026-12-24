@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Project Harness check, standard 0.3. Read-only: it never changes a file.
+"""Project Harness check, standard 0.4. Read-only: it never changes a file.
 
     python check.py                     all checks, from the project root or any folder below it
     python check.py --root DIR          check another folder
@@ -46,7 +46,10 @@ What is checked, with the rule of STANDARD.md in brackets:
              asked of git itself where it can answer (F1). A .gitignore pattern with a comment on the same
              line does not work; a pattern whose folder was moved no longer protects it (F1, F5). The keep-out
              list is ignored and not empty (F3, E5). Keys are found by name and by their shape, also inside an
-             address with a user and a password; their values are never printed
+             address with a user and a password; their values are never printed. A note when a repository with a
+             server copy has no permission rule or hook of Claude Code that names git push (E3)
+  cloud      in a cloud copy (CLAUDE_CODE_REMOTE is "true"): which internal files are not here, because git ignores
+             them, and what that means for a text written here (E5, F2, F3). See references/unattended.md
   history    in a git repository: system files and folder contracts that are in no commit; the age of the last
              commit (F4)
   start      how many tokens every session reads before its task: the entry file, Claude's own notes, the "now" file;
@@ -74,7 +77,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-VERSION = "0.3"
+VERSION = "0.4"
 
 DEFAULTS = {
     "level": 0,
@@ -966,13 +969,28 @@ def git_ignored(root: Path, paths: list[str]) -> set[str] | None:
     Git knows every .gitignore, also those in the folders above root, and does not count a file that is
     already committed as ignored."""
     try:
-        done = subprocess.run(["git", "-C", str(root), "check-ignore", "-z", "--", *paths],
-                              capture_output=True, timeout=10)
+        done = subprocess.run(["git", "-C", str(root), "check-ignore", "-z", "--stdin"],  # -z works only with --stdin
+                              input="\0".join(paths).encode("utf-8"), capture_output=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode not in (0, 1):
         return None
     return {path.decode("utf-8", "replace") for path in done.stdout.split(b"\0") if path}
+
+
+def git_refusal(root: Path) -> str | None:
+    """Why git gives no answer in a folder that is in a repository: git is not installed, or it does not trust a
+    folder that belongs to another user, as on a network drive. None when it answers, or when there is no repository."""
+    if not any((folder / ".git").exists() for folder in (root, *root.parents)):
+        return None
+    try:
+        done = subprocess.run(["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"], capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"git did not start ({type(error).__name__})"
+    if done.returncode == 0:
+        return None
+    said = done.stderr.decode("utf-8", "replace").strip().splitlines()
+    return said[0].removeprefix("fatal: ") if said else f"exit code {done.returncode}"
 
 
 def gitignore_lines(root: Path) -> list[str] | None:
@@ -1080,6 +1098,10 @@ def check_gitignores(root: Path, report: Report) -> None:
 def check_safety(root: Path, config: dict, report: Report) -> None:
     report.section("SAFETY")
     check_gitignores(root, report)
+    refusal = git_refusal(root)
+    if refusal:
+        report.warn(f"git gave no answer in this repository: {refusal}. So this check cannot tell which files git takes, and a "
+                    f"key named below may be in a commit already. Run git status here: it says what to do. Then check again (E5)")
     env, named, shaped = find_keys(root, config)
     if env:
         ignored = git_ignored(root, env)
@@ -1104,7 +1126,8 @@ def check_safety(root: Path, config: dict, report: Report) -> None:
             for rel in others[:20]:
                 why = "holds what looks like a key" if rel in shaped else "is named like a key file"
                 (report.warn if rel in shaped else report.note)(
-                    f"{rel} {why}. Never upload it; list it in .gitignore before the folder becomes a git repository (F1)")
+                    f"{rel} {why}. Never upload it; list it in .gitignore"
+                    f"{'' if refusal else ' before the folder becomes a git repository'} (F1)")
         else:
             left = [rel for rel in others if rel not in ignored]
             for rel in left[:20]:
@@ -1139,9 +1162,48 @@ def check_safety(root: Path, config: dict, report: Report) -> None:
         elif phrases:
             report.ok(f"{listed}: {len(phrases)} phrases, ignored by git" if ignored is not None else f"{listed}: {len(phrases)} phrases")
     elif config["level"] >= 3:
-        report.warn(f"no keep-out list at {config['keep_out_list']} (F3)")
+        listed = config["keep_out_list"]
+        cloned = "" if listed not in (git_ignored(root, [listed]) or set()) else (
+            " Git ignores it, so a copy made with git never holds it: write it here, or bring it from the owner's computer.")
+        report.warn(f"no keep-out list at {listed}: keep_out.py checks nothing, so no text leaves from here (F3, E5).{cloned}")
+    check_push_rule(root, report)
     if not env and not others and not keep.is_file() and config["level"] < 3:
         report.ok("no .env, no key files and no keep-out list to protect")
+
+
+def check_push_rule(root: Path, report: Report) -> None:
+    """Whether a rule of Claude Code holds a push until a person answers. In auto mode it may push to the repository
+    it works in, the main branch included, without asking (E3). A note only: the server may protect the branch."""
+    if not any((root / name).exists() for name in (*CLAUDE_FILES, ".claude")) or not git_lines(root, "remote"):
+        return
+    files = [root / ".claude" / name for name in ("settings.json", "settings.local.json")]
+    for path in (*files, *(folder / "settings.json" for folder in config_dirs())):
+        try:
+            data = json.loads(read(path))
+            rules = data.get("permissions") or {}
+            held = [*(rules.get("ask") or []), *(rules.get("deny") or []), (data.get("hooks") or {}).get("PreToolUse")]
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+        if "git push" in json.dumps(held):
+            return
+    report.note("no permission rule or hook of Claude Code names git push. In auto mode it may push to the main branch "
+                "without asking: add the rules of templates/.claude/settings.json, and protect the branch on the server (E3)")
+
+
+def not_in_this_copy(root: Path, config: dict) -> list[str]:
+    """In a cloud copy: the keep-out list and the internal folders that git ignores and that hold nothing here but a
+    README. The check would otherwise read as if they had been looked at (E5)."""
+    if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or config["level"] < 3:
+        return []
+    listed, folders = config["keep_out_list"], config.get("internal_dirs", [])
+    ignored = git_ignored(root, [listed, *(f"{name}/any-file" for name in folders)]) or set()
+    missing = [listed] if listed in ignored and not (root / listed).is_file() else []
+    for name in folders:
+        folder = root / name
+        held = [f for f in folder.rglob("*") if f.is_file() and f.name.lower() != "readme.md"] if folder.is_dir() else []
+        if f"{name}/any-file" in ignored and not held:
+            missing.append(f"{name}/")
+    return missing
 
 
 def inherited(root: Path) -> tuple[list[tuple[str, int]], list[tuple[str, str]]]:
@@ -1475,18 +1537,24 @@ def main() -> int:
     above_total = sum(cost for _, cost in above)
     extra_total = sum(cost for _, cost in extra)
     report.metrics["start_tokens"] = total
+    absent = not_in_this_copy(root, config)
     if args.json:
         print(json.dumps({"root": str(root), "checked": True, "guessed": guessed, "level": config["level"],
                           "failed": report.fails, "warnings": report.warns,
                           "session_start_tokens": total, "session_start": report.start,
                           "inherited_tokens": above_total, "inherited": above,
-                          "layers_tokens": extra_total, "layers": extra,
+                          "layers_tokens": extra_total, "layers": extra, "not_in_this_copy": absent,
                           "metrics": report.metrics, "lines": report.lines},
                          indent=2, ensure_ascii=False))
         return 1 if failed else 0
     report.print()
     parts = " + ".join(f"{name} {cost:,}" for name, cost in report.start)
     print(f"\nSUMMARY  {report.fails} failed, {report.warns} warnings. {'Fix the failures.' if report.fails else 'No failures.'}")
+    if absent:
+        print(f"CLOUD    this is a cloud copy, and git does not bring the internal files: {', '.join(absent)} "
+              f"{'is' if len(absent) == 1 else 'are'} not here. A task that needs them stops and says so."
+              + (f" A text written here is not checked against the keep-out list: its verdict stays "
+                 f"\"waiting: keep-out check\" (E5, F3)" if config["keep_out_list"] in absent else ""))
     print(f"START    every session reads about {total:,} tokens before its task: {parts}")
     if above:
         parts = " + ".join(f"{name} {cost:,}" for name, cost in above)

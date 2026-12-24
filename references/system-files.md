@@ -14,7 +14,9 @@ What each file is for, how large it may grow, and what it must not hold. "Budget
 | `harness.json` | Names, budgets, written exceptions and the folders declared unprocessed, read by the scripts | | Anything an agent needs in order to work |
 | `.gitignore`, `.env.example` | Which files never leave; the names of the keys | | Values of keys |
 | `checks/check.py` | The harness check | | |
-| `.claude/settings.json` | Hooks: the check and the trend at session start; a reminder to read the "now" file again after a compaction; guards for traps and for external actions | | Rules that are not also written in a file every agent reads |
+| `.claude/settings.json` | Hooks: the check and the trend at session start; a reminder to read the "now" file again after a compaction; guards for traps. Permission rules: a question before a push to the main branch, a merge and a release | | Rules that are not also written in a file every agent reads |
+| `.claude/settings.local.json` | Permission rules for this computer only: a question before every push. Ignored by git, so that it does not stop a run in the cloud | | Anything the project needs elsewhere |
+| `.gitattributes` | Joins the ends of `LOG.md` and of the trend's history when two branches are merged on a computer | | |
 | `checks/trend.py`, `.harness/history.jsonl` | Which way the sizes go: a few numbers a day, compared with the last record and a month ago | one line a day | Content |
 
 ## Level 2 adds
@@ -43,10 +45,22 @@ What each file is for, how large it may grow, and what it must not hold. "Budget
 | `checks/rubric.md` | What a good result looks like, as criteria a reviewer can mark | A verdict |
 | `checks/walk-test.md` | The questions for an agent with no memory | Earlier answers |
 | `checks/keep-out.txt` | Phrases that must never leave; internal, ignored by git | |
-| `work/<date>-<slug>/task.md` | The contract of one task: request, inputs, what not to load, steps, outputs, the one check | |
+| `work/<date>-<slug>/task.md` | The contract of one task: request, inputs, what not to load, the result and how it is seen, outputs, the one check. Steps only where their order matters | |
 | `work/<date>-<slug>/verdict.md` | The status of that task on its first line, then the checks made and the decisions | "ready", "done" |
 | `inbox/` | Unprocessed material from the owner, internal | Knowledge |
 | `skills/README.md` and skills | The catalogue and the one true copy of each skill | Copies of unknown origin |
+
+## Optional files
+
+Written only when asked for: `python scripts/init.py DEST --level N --add verify reviewer`. Take one when its trigger has appeared.
+
+| Name for `--add` | File | Its one job | Take it when |
+|---|---|---|---|
+| `verify` | `checks/verify.md`, and a pointer skill in `.claude/skills/verify/` | How an agent looks at its own result before it reports | a mistake came to you that one look at the page would have caught |
+| `reviewer` | `.claude/agents/reviewer.md`, with `checks/rubric.md` | An agent that applies the rubric to a draft it did not write | the rubric exists and nobody applies it |
+| `tools` | `guides/tools.md` | Which tools the project relies on, what each may change, what to do without it | an answer was thin because the agent could not see something |
+| `principles` | `guides/principles.md` | What the project is always, what it protects, what it does not worry about | an agent asks or refuses where a colleague would know |
+| `upkeep` | `guides/upkeep.md` | The monthly run that looks for what can be removed, with the prompt to store | the look every two or three months (rule G3) has been missed once |
 
 ## During a migration only
 
@@ -76,3 +90,5 @@ When you are about to write something into a system file, find its kind first.
 | A command used rarely | a guide or the folder README where it is used |
 | A lesson from a review | proposed in the reply; `memory/lessons.md` after approval |
 | A procedure of several steps | a guide or a skill, with one line in the router |
+| Something that decides when no rule does | `guides/principles.md` |
+| Which tool to use, and what to do without it | `guides/tools.md` |

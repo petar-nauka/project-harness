@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Freeze files before a migration: copy them and prove the copies, Project Harness standard 0.3.
+"""Freeze files before a migration: copy them and prove the copies, Project Harness standard 0.4.
 
     python freeze.py CLAUDE.md NEXT_STEPS.md PROGRESS.md --to _archive/2026-12-08 [--root DIR]
 
